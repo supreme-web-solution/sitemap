@@ -46,7 +46,7 @@ class AiAvailability
             return $model;
         }
 
-        return 'claude-opus-5-5';
+        return 'claude-sonnet-5-5';
     }
 
     public static function openaiConfigured(): bool

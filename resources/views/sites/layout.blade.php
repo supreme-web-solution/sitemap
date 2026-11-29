@@ -383,7 +383,8 @@
         .mobile-menu nav a[aria-current="page"] { color: var(--accent); font-weight: 700; }
         .mobile-sub { display: grid; margin: 0 0 .25rem .9rem; border-left: 2px solid var(--line, #e2e8f0); }
         .mobile-menu .mobile-sub a { padding: .5rem .75rem; font-size: .9rem; font-weight: 400; line-height: 1.35; }
-        .nav-item { position: relative; }
+        /* A flex box, so the Services link takes its padding and height like the links beside it. */
+        .nav-item { position: relative; display: flex; }
         .nav-item::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 1rem; }
         .nav-caret { display: inline-block; width: .4rem; height: .4rem; margin-left: .45rem; vertical-align: .18rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
         .nav-drop { position: absolute; left: -.9rem; top: calc(100% + .9rem); z-index: 5; display: grid; width: 18rem; max-height: min(70vh, 32rem); overflow-y: auto; padding: .45rem; border-radius: var(--radius); background: var(--surface, #fff); border: 1px solid var(--line, #e2e8f0); box-shadow: 0 18px 40px rgba(0,0,0,.18); opacity: 0; visibility: hidden; translate: 0 .4rem; transition: opacity .18s ease, translate .18s ease, visibility .18s; }

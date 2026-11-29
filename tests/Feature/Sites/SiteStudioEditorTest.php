@@ -18,7 +18,7 @@ beforeEach(function () {
     config([
         'sites.ai_editor' => true,
         'services.anthropic.key' => 'test-key',
-        'services.anthropic.editor_model' => 'claude-opus-5-5',
+        'services.anthropic.editor_model' => 'claude-sonnet-5-5',
         'services.openai.key' => null,
         'services.openrouter.key' => null,
     ]);
@@ -312,7 +312,7 @@ test('the model is called with thinking, caching and a fallback, and sees what i
         'id' => 'msg_test',
         'type' => 'message',
         'role' => 'assistant',
-        'model' => 'claude-opus-5-5',
+        'model' => 'claude-sonnet-5-5',
         'content' => $content,
         'stop_reason' => $stop,
         'usage' => ['input_tokens' => 10, 'output_tokens' => 10],
@@ -336,7 +336,7 @@ test('the model is called with thinking, caching and a fallback, and sees what i
     $first = $requests[0];
 
     expect($requests)->toHaveCount(2)
-        ->and($first['model'])->toBe('claude-opus-5-5')
+        ->and($first['model'])->toBe('claude-sonnet-5-5')
         ->and($first['thinking'])->toBe(['type' => 'adaptive'])
         ->and($first['output_config'])->toBe(['effort' => 'medium'])
         ->and($first['fallbacks'])->toBe('default')
