@@ -304,6 +304,8 @@ Route::prefix('{current_team}')
                 Route::post('numbers/buy', [AiCallingNumberController::class, 'buy'])->middleware('throttle:5,1')->name('numbers.buy');
                 Route::post('numbers/verify', [AiCallingNumberController::class, 'verify'])->middleware('throttle:5,1')->name('numbers.verify');
                 Route::delete('numbers/orders/{order}', [AiCallingNumberController::class, 'cancelOrder'])->whereNumber('order')->name('numbers.orders.destroy');
+                Route::put('numbers/{number}/forwarding', [AiCallingNumberController::class, 'forward'])->whereNumber('number')->middleware('throttle:10,1')->name('numbers.forwarding');
+                Route::delete('numbers/{number}', [AiCallingNumberController::class, 'destroy'])->whereNumber('number')->middleware('throttle:10,1')->name('numbers.destroy');
             });
 
         Route::get('leads', [LeadController::class, 'index'])->name('leads.index');

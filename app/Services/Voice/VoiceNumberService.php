@@ -2,6 +2,9 @@
 
 namespace App\Services\Voice;
 
+use App\Models\VoiceAgent;
+use App\Models\VoiceCallSession;
+use App\Models\VoiceCampaign;
 use App\Models\VoiceNumberOrder;
 use App\Models\VoicePhoneNumber;
 use Illuminate\Http\Client\ConnectionException;
@@ -15,6 +18,9 @@ use Throwable;
  */
 class VoiceNumberService
 {
+    /** Marks a number as bought outright for one workspace. */
+    private const PURCHASE_PREFIX = 'mapmatic-team';
+
     public function __construct(
         private readonly ZernioVoiceClient $zernio,
         private readonly VoiceProviderInterface $provider,
@@ -79,7 +85,7 @@ class VoiceNumberService
         }
 
         try {
-            $bought = $this->zernio->purchase($e164, $country, 'mapmatic-team'.$teamId.'-'.sha1($e164), $another);
+            $bought = $this->zernio->purchase($e164, $country, self::PURCHASE_PREFIX.$teamId.'-'.sha1($e164), $another);
         } catch (ConnectionException $e) {
             // No reply does not mean no sale: carry on if the number is already ours.
             report($e);
@@ -94,6 +100,100 @@ class VoiceNumberService
         }
 
         return $this->connect($teamId, $bought['e164'], $bought['id'], $label);
+    }
+
+    /**
+     * Takes a number off a workspace. One the workspace got through the app is released for
+     * good, so it stops being billed. Any other is only disconnected, and can be picked again.
+     *
+     * @return bool whether it was released
+     */
+    public function remove(VoicePhoneNumber $number): bool
+    {
+        $this->requireConfigured();
+        $this->assertNotInUse($number);
+
+        // A setup that never finished must not undo the same number working for someone else.
+        $workingElsewhere = VoicePhoneNumber::query()->where('e164', $number->e164)->whereKeyNot($number->id)
+            ->whereIn('status', ['active', 'connecting'])->exists();
+        $released = false;
+
+        if (! $workingElsewhere) {
+            $carrierId = (string) $number->zernio_number_id;
+            // Find out whose it is before changing anything.
+            $theirs = $carrierId !== '' && $this->orderedBy((int) $number->team_id, (string) $this->zernio->intentOf($carrierId));
+
+            try {
+                $this->provider->deleteNumber($number->e164);
+                if ($carrierId !== '') {
+                    $this->zernio->detachNumberFromTrunk($carrierId);
+                }
+                if (filled($number->zernio_trunk_id)) {
+                    $this->zernio->deleteTrunk((string) $number->zernio_trunk_id);
+                }
+                if ($theirs) {
+                    $this->zernio->releaseNumber($carrierId);
+                    $released = true;
+                }
+            } catch (Throwable $e) {
+                // Part of it may be undone, so it cannot be called ready. Removing again finishes the job.
+                $number->forceFill(['status' => 'error', 'forward_to' => null, 'last_error' => mb_substr($e->getMessage(), 0, 500)])->save();
+                throw $e;
+            }
+
+            // An identity check that led to this number must not connect it again.
+            if ($carrierId !== '') {
+                VoiceNumberOrder::query()->where('team_id', $number->team_id)->where('zernio_number_id', $carrierId)
+                    ->update(['status' => VoiceNumberOrder::READY]);
+            }
+        }
+
+        $number->delete();
+
+        return $released;
+    }
+
+    /** Someone calling the number back rings $to instead. Null stops that, and nobody answers. */
+    public function forward(VoicePhoneNumber $number, ?string $to): void
+    {
+        $this->requireConfigured();
+
+        if ($to !== null) {
+            if ($number->status !== 'active') {
+                throw new NumberSetupException('This number is not ready yet.');
+            }
+            // Nobody answers our own numbers, and two could pass a call back and forth.
+            if (VoicePhoneNumber::query()->where('e164', $to)->exists()) {
+                throw new NumberSetupException('Enter a phone you can answer, not one of your calling numbers.');
+            }
+            if ($this->zernio->quote($number->e164, $to)['blocked']) {
+                throw new NumberSetupException('Calls to that country are not enabled yet. Contact support to turn them on.');
+            }
+        }
+
+        $this->provider->forwardIncomingCalls($number->e164, $to);
+        $number->forceFill(['forward_to' => $to])->save();
+    }
+
+    private function assertNotInUse(VoicePhoneNumber $number): void
+    {
+        $campaign = VoiceCampaign::query()->where('phone_number_id', $number->id)
+            ->whereIn('status', VoiceAgent::BLOCKING_CAMPAIGN_STATUSES)->first();
+        if ($campaign) {
+            throw new NumberSetupException("{$number->e164} is used by the campaign \"{$campaign->name}\". Stop that campaign first, then remove the number.");
+        }
+
+        if (VoiceCallSession::query()->where('team_id', $number->team_id)->where('from_number', $number->e164)
+            ->whereIn('status', VoiceCallSession::ACTIVE_STATUSES)->exists()) {
+            throw new NumberSetupException('A call from this number is still going. Try again when it ends.');
+        }
+    }
+
+    /** Whether the workspace got the number through the app, which makes it theirs to give up. */
+    private function orderedBy(int $teamId, string $intent): bool
+    {
+        return str_starts_with($intent, self::PURCHASE_PREFIX.$teamId.'-')
+            || str_starts_with($intent, VoiceNumberOrderService::INTENT_PREFIX.$teamId.'-');
     }
 
     /**
@@ -156,7 +256,8 @@ class VoiceNumberService
 
         $number = VoicePhoneNumber::query()->updateOrCreate(
             ['team_id' => $teamId, 'e164' => $e164],
-            ['label' => $label, 'zernio_number_id' => $zernioNumberId, 'status' => 'connecting', 'last_error' => null],
+            // Importing starts the number afresh, so any forwarding it had is gone.
+            ['label' => $label, 'zernio_number_id' => $zernioNumberId, 'status' => 'connecting', 'last_error' => null, 'forward_to' => null],
         );
 
         $attached = false;

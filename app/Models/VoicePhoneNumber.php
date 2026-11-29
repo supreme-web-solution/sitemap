@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
  * @property int $team_id
  * @property string $e164
  * @property string|null $label
+ * @property string|null $forward_to
  * @property string|null $country
  * @property string|null $zernio_number_id
  * @property string|null $zernio_trunk_id

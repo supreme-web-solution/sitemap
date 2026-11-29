@@ -32,7 +32,7 @@ class ActivityController extends AiCallingController
                 'severity' => $log->severity,
                 'summary' => $log->summary,
                 // Internal references mean nothing to a customer, and error text names our providers.
-                'meta' => is_array($log->meta) ? (Arr::except($log->meta, ['error', 'campaign_id']) ?: null) : null,
+                'meta' => is_array($log->meta) ? (Arr::except($log->meta, ['error', 'campaign_id', 'released']) ?: null) : null,
             ]);
 
         return Inertia::render('ai-calling/Activity', [

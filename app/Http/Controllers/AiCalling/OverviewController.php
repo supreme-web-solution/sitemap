@@ -44,7 +44,7 @@ class OverviewController extends AiCallingController
                 'credits' => $credits->unlimited($currentTeam->id) || $credits->balance($currentTeam->id) > 0,
             ],
             'leads' => $leads->counts($currentTeam),
-            'numbers' => VoicePhoneNumber::query()->where('team_id', $currentTeam->id)->latest()->get(['id', 'e164', 'label', 'status']),
+            'numbers' => VoicePhoneNumber::query()->where('team_id', $currentTeam->id)->latest()->get(['id', 'e164', 'label', 'status', 'forward_to']),
             'can_manage' => $this->canManage($currentTeam),
         ]);
     }

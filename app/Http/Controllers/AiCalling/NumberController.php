@@ -4,6 +4,7 @@ namespace App\Http\Controllers\AiCalling;
 
 use App\Models\Team;
 use App\Models\VoiceNumberOrder;
+use App\Models\VoicePhoneNumber;
 use App\Services\Voice\NumberSetupException;
 use App\Services\Voice\RecentPurchaseException;
 use App\Services\Voice\VoiceNumberOrderService;
@@ -17,7 +18,7 @@ use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
-/** Choosing a calling number, including getting a brand-new one from the app. */
+/** Calling numbers: choosing or buying one, forwarding callbacks and removing it. */
 class NumberController extends AiCallingController
 {
     public function __construct(
@@ -132,6 +133,64 @@ class NumberController extends AiCallingController
         }
 
         $this->toast('Removed.');
+
+        return back();
+    }
+
+    /** Choose the phone that rings when someone calls a number back, or stop forwarding. */
+    public function forward(Request $request, Team $currentTeam, int $number): RedirectResponse
+    {
+        abort_unless($this->canManage($currentTeam), 403);
+        $record = VoicePhoneNumber::query()->where('team_id', $currentTeam->id)->findOrFail($number);
+        // Numbers are often typed with spaces, brackets or dashes.
+        $request->merge(['forward_to' => preg_replace('/[\s().-]+/', '', $request->string('forward_to')->toString()) ?: null]);
+        $to = $request->validate(
+            ['forward_to' => ['nullable', 'regex:/^\+[1-9]\d{6,14}$/']],
+            ['forward_to.regex' => 'Enter the full number, starting with + and the country code.'],
+        )['forward_to'] ?? null;
+
+        try {
+            $this->numbers->forward($record, $to);
+        } catch (NumberSetupException $e) {
+            return back()->withErrors(['forward_to' => $e->getMessage()]);
+        } catch (Throwable $e) {
+            report($e);
+            $this->audit($currentTeam, 'number_forwarding_failed', "Changing where calls to {$record->e164} go failed", 'phone_number', $record->id, ['error' => mb_substr($e->getMessage(), 0, 300)], 'error');
+
+            return back()->withErrors(['forward_to' => 'We could not save that right now. Please try again, or contact support.']);
+        }
+
+        $this->audit(
+            $currentTeam,
+            $to ? 'number_forwarding_set' : 'number_forwarding_off',
+            $to ? "Calls back to {$record->e164} now ring {$to}" : "Stopped forwarding calls back to {$record->e164}",
+            'phone_number',
+            $record->id,
+        );
+        $this->toast($to ? "Calls back to this number now ring {$to}." : 'Forwarding is off.');
+
+        return back();
+    }
+
+    public function destroy(Team $currentTeam, int $number): RedirectResponse
+    {
+        abort_unless($this->canManage($currentTeam), 403);
+        $record = VoicePhoneNumber::query()->where('team_id', $currentTeam->id)->findOrFail($number);
+
+        try {
+            $released = $this->numbers->remove($record);
+        } catch (NumberSetupException $e) {
+            // Shown in the window that asked, which may be far down the page.
+            return back()->withErrors(['remove_number' => $e->getMessage()]);
+        } catch (Throwable $e) {
+            report($e);
+            $this->audit($currentTeam, 'number_remove_failed', "Removing {$record->e164} failed", 'phone_number', $record->id, ['error' => mb_substr($e->getMessage(), 0, 300)], 'error');
+
+            return back()->withErrors(['remove_number' => 'We could not remove that number right now. Please try again, or contact support.']);
+        }
+
+        $this->audit($currentTeam, 'number_removed', "Removed the number {$record->e164}", 'phone_number', $record->id, ['released' => $released], 'warning');
+        $this->toast('Number removed.');
 
         return back();
     }
