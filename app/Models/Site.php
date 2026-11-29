@@ -70,10 +70,33 @@ class Site extends Model
     protected static function booted(): void
     {
         static::saving(function (Site $site) {
+            if ($site->exists && $site->isDirty('content')) {
+                $site->forgetOutdatedBrandAssets();
+            }
+
             if ($site->exists && ! $site->isDirty('revision') && $site->isDirty(['template', 'content'])) {
                 $site->revision++;
             }
         });
+    }
+
+    /**
+     * The generated icons and share card are drawn in the accent colour. When the colour
+     * changes and they have not been redrawn, drop them so the next render draws new ones.
+     */
+    protected function forgetOutdatedBrandAssets(): void
+    {
+        $previous = $this->getOriginal('content') ?? [];
+        $content = $this->content;
+
+        if (! isset($content['brand'], $previous['brand']) || $content['brand'] != $previous['brand']) {
+            return;
+        }
+
+        if (strcasecmp((string) ($content['accent'] ?? ''), (string) ($previous['accent'] ?? '')) !== 0) {
+            unset($content['brand']);
+            $this->content = $content;
+        }
     }
 
     /**

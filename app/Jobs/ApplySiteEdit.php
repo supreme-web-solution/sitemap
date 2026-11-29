@@ -19,10 +19,15 @@ use App\Services\SiteBuilder\SiteEditSummary;
 use App\Services\SiteBuilder\SiteEditTurnResolver;
 use App\Services\SiteBuilder\SiteHeroImageRegenerator;
 use App\Services\SiteBuilder\SiteQualityChecker;
+use App\Services\SiteBuilder\SiteSectionCss;
+use App\Services\SiteBuilder\SiteStudio;
 use App\Support\Queues;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\MaxAttemptsExceededException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -30,7 +35,8 @@ class ApplySiteEdit implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
-    public int $timeout = 300;
+    /** The AI editor works in many steps; queues must retry later than this (see config/queue.php). */
+    public int $timeout = 600;
 
     public int $tries = 2;
 
@@ -44,6 +50,7 @@ class ApplySiteEdit implements ShouldBeUnique, ShouldQueue
         public ?string $designTarget = null,
         public array $previewEdits = [],
         public bool $forceApply = false,
+        public ?string $pagePath = null,
     ) {
         $this->onQueue(Queues::AI);
     }
@@ -74,6 +81,25 @@ class ApplySiteEdit implements ShouldBeUnique, ShouldQueue
             'queue' => Queues::AI,
         ]);
 
+        // A queue may hand out a long job a second time while the first run is still working.
+        $lock = $this->runLock();
+
+        if (! $lock->get()) {
+            return;
+        }
+
+        try {
+            $this->edit($message, $editor, $heroImages);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    protected function edit(
+        SiteChatMessage $message,
+        SiteEditor $editor,
+        SiteHeroImageRegenerator $heroImages,
+    ): void {
         $site = $message->site;
         $userMessage = $site->chatMessages()
             ->where('role', SiteChatMessage::ROLE_USER)
@@ -96,7 +122,29 @@ class ApplySiteEdit implements ShouldBeUnique, ShouldQueue
                 : __('Apply the changes shown in the attached screenshot.');
         }
 
+        if (SiteStudio::enabled()) {
+            SiteEditAiContext::reset();
+
+            app(SiteStudio::class)->run(
+                $message,
+                $instruction,
+                $attachmentPaths,
+                $this->designTarget,
+                $this->previewEdits,
+                $this->pagePath,
+                $this->forceApply || SiteQualityChecker::isQualityFixInstruction($instruction),
+            );
+
+            return;
+        }
+
         $beforeContent = $site->content;
+        // The older planner only knows the built-in sections.
+        $designTarget = isset(SiteSectionCss::TARGETS[$this->designTarget ?? '']) ? $this->designTarget : null;
+        $previewEdits = array_values(array_filter(
+            $this->previewEdits,
+            fn (array $edit) => isset(SiteSectionCss::TARGETS[$edit['region']]),
+        ));
 
         SiteEditLog::info('apply job', [
             'site_id' => $site->id,
@@ -258,8 +306,8 @@ class ApplySiteEdit implements ShouldBeUnique, ShouldQueue
                 $draft = $editor->apply(
                     $site,
                     $applyInstruction,
-                    $this->designTarget,
-                    $this->previewEdits,
+                    $designTarget,
+                    $previewEdits,
                     $progress,
                     $attachmentPaths,
                     $instruction,
@@ -355,9 +403,28 @@ class ApplySiteEdit implements ShouldBeUnique, ShouldQueue
 
         $message = $this->message->fresh();
 
+        if ($exception instanceof MaxAttemptsExceededException) {
+            $lock = $this->runLock();
+
+            // The first run is still working and will report for itself.
+            if (! $lock->get()) {
+                return;
+            }
+
+            $lock->release();
+        }
+
         if ($message !== null && $message->status === SiteChatMessage::STATUS_PENDING) {
             $this->markFailed($message, __('The website could not be edited. Please try again.'));
         }
+    }
+
+    /**
+     * Held while one website is being edited.
+     */
+    protected function runLock(): Lock
+    {
+        return Cache::lock('site-edit-run:'.$this->message->site_id, $this->timeout + 20);
     }
 
     protected function assistantBody(SiteEditTurnDecision $turn, string $summary, string $imageNote): string

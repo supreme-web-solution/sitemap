@@ -300,7 +300,7 @@ class LeadProfileController extends Controller
 
         if ($request->boolean('generate')) {
             $dispatchSiteGeneration->handle($lead);
-        } elseif (($request->hasFile('logo') || $request->boolean('remove_logo')) && $lead->site) {
+        } elseif ($lead->wasChanged(['name', 'category', 'city', 'logo_path']) && $lead->site) {
             app(SiteBrandAssets::class)->refresh($lead->site->fresh(['lead']));
         }
 

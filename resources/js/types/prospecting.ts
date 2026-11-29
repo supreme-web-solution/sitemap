@@ -336,6 +336,27 @@ export type SiteContent = {
     copy?: Record<string, string>;
     design?: { font?: string; radius?: string; spacing?: string };
     section_styles?: Record<string, string>;
+    section_dividers?: Record<string, string>;
+    custom_css?: string;
+    section_css?: Record<string, string>;
+    custom_fonts?: string[];
+    page_blocks?: Record<string, string>;
+    section_motion?: Record<string, string>;
+    dividers?: { shape?: string; colors?: string };
+    motion?: {
+        load?: string;
+        scroll?: string;
+        speed?: string;
+        hover?: string;
+        hero_zoom?: boolean;
+        parallax?: boolean;
+    };
+    logo_display?: {
+        header_size?: number;
+        footer_size?: number;
+        hide_header_name?: boolean;
+        hide_footer_name?: boolean;
+    };
     text_styles?: Record<string, unknown>;
     variants?: Record<string, string>;
     process?: { title: string; description: string }[];
@@ -357,6 +378,13 @@ export type SiteDesignChoices = {
     radius: Option[];
     spacing: Option[];
     sectionStyle: Option[];
+    homeSections: Option[];
+    dividerShape: Option[];
+    sectionColors: Option[];
+    motionLoad: Option[];
+    motionScroll: Option[];
+    motionSpeed: Option[];
+    motionHover: Option[];
 };
 
 export type SiteMedia = {

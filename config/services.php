@@ -50,6 +50,10 @@ return [
         'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-4-6'),
         // Site editor chat: turn routing, edit planner, section CSS, design critic.
         'fast_model' => env('ANTHROPIC_MODEL_FAST', 'claude-haiku-4-5'),
+        // Site editor chat: the agent that reads the website and makes the changes itself.
+        'editor_model' => env('ANTHROPIC_MODEL_EDITOR', 'claude-opus-5-5'),
+        // How hard that model thinks: low, medium, high, xhigh or max. Higher costs more and takes longer.
+        'editor_effort' => env('ANTHROPIC_EDITOR_EFFORT', 'medium'),
     ],
 
     'openai' => [

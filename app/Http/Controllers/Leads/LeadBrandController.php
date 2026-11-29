@@ -11,6 +11,7 @@ use App\Services\Audit\BrandLogoStorage;
 use App\Services\Audit\NonSuccessHttpResponseException;
 use App\Services\Audit\UnsafeUrlException;
 use App\Services\Billing\UsageMeter;
+use App\Services\SiteBuilder\SiteBrandAssets;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\ValidationException;
@@ -57,6 +58,10 @@ class LeadBrandController extends Controller
         }
 
         $logoSaved = filled($brand['logo']) && $logoStorage->store($lead, $brand['logo']);
+
+        if ($site !== null && $logoSaved) {
+            app(SiteBrandAssets::class)->refresh($site->fresh(['lead']));
+        }
 
         if (! $siteAccentUpdated && ! $logoSaved && blank($brand['accent']) && blank($brand['logo'])) {
             Inertia::flash('toast', [

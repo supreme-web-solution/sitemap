@@ -6,6 +6,7 @@ use App\Enums\SiteSection;
 use App\Models\Lead;
 use App\Models\Site;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -37,16 +38,21 @@ class SiteEditApplier
         '#^faqs\.\d+\.(question|answer)$#',
         '#^copy\.[a-z_]+$#',
         '#^design\.(font|radius|spacing)$#',
-        '#^section_styles\.[a-z]+$#',
+        '#^section_(styles|dividers|motion)\.([a-z_]+|custom:[a-z0-9-]+)$#',
+        '#^logo_display\.(header_size|footer_size|hide_header_name|hide_footer_name)$#',
+        '#^dividers\.(shape|colors)$#',
+        '#^motion\.(load|scroll|speed|hover|hero_zoom|parallax)$#',
         '#^text_styles\.'.SiteTextStyles::PATH_PATTERN.'\.(color|size|weight)$#',
         '#^variants\.[a-z_]+$#',
         '#^section_css\.[a-z_]+$#',
         '#^custom_sections\.[a-z0-9-]+$#',
-        '#^custom_sections\.[a-z0-9-]+\.(label|headline|body)$#',
+        '#^custom_sections\.[a-z0-9-]+\.(label|headline|body|html)$#',
+        '#^(custom_css|custom_fonts)$#',
+        '#^page_blocks\.(about|services|service|gallery|blog|contact)$#',
         '#^process\.\d+\.(title|description)$#',
         '#^why\.\d+\.(title|description)$#',
         '#^page_labels\.[a-z_]+$#',
-        '#^custom_pages\.\d+\.(title|headline|intro|body|cta_label|city|slug|in_menu)$#',
+        '#^custom_pages\.\d+\.(title|headline|intro|body|html|cta_label|city|slug|in_menu)$#',
         '#^translations\.[a-z]{2}\.(headline|tagline|cta_label|about)$#',
         '#^translations\.[a-z]{2}\.services\.\d+\.(title|description|body)$#',
         '#^translations\.[a-z]{2}\.faqs\.\d+\.(question|answer)$#',
@@ -63,7 +69,7 @@ class SiteEditApplier
     /**
      * Paths where an empty value means "back to the default" rather than an empty string.
      */
-    protected const RESETTABLE = '#^(copy|design|section_styles|variants|text_styles)\.#';
+    protected const RESETTABLE = '#^(copy|design|section_styles|section_dividers|section_motion|variants|text_styles|logo_display|dividers|motion|custom_sections|page_blocks)\.#';
 
     /**
      * Build the editable document for a site: template plus content, with defaults filled in.
@@ -87,6 +93,31 @@ class SiteEditApplier
             'pages' => $content['pages'] ?? SitePages::DEFAULT,
             'custom_pages' => array_values($content['custom_pages'] ?? []),
         ];
+    }
+
+    /**
+     * Check a whole document and turn it back into what a website stores.
+     *
+     * @param  array<string, mixed>  $document
+     * @param  array<string, mixed>  $before  the document the changes started from
+     * @return array{template: string, content: array<string, mixed>}
+     *
+     * @throws ValidationException
+     */
+    public static function store(array $document, array $before): array
+    {
+        $validator = Validator::make($document, SiteContentSchema::rules());
+        SiteContentSchema::addCustomPageHooks($validator);
+        $validated = $validator->validate();
+
+        $content = SiteContentSchema::toContent($validated);
+
+        // The generated icons and share card are not edited here, so the save carries them over.
+        if (isset($before['brand'])) {
+            $content['brand'] = $before['brand'];
+        }
+
+        return ['template' => $validated['template'], 'content' => $content];
     }
 
     /**

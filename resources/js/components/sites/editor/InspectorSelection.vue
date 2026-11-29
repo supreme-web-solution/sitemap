@@ -33,7 +33,8 @@ import {
     type MediaResponse,
 } from '@/lib/siteEditor/http';
 import type { EditorSelection } from '@/lib/siteEditor/protocol';
-import type { Option, SiteDocument, SiteMedia } from '@/types';
+import type { Option, SiteDesignChoices, SiteDocument, SiteMedia } from '@/types';
+import LogoSettings from './LogoSettings.vue';
 
 const props = defineProps<{
     selection: EditorSelection;
@@ -43,7 +44,7 @@ const props = defineProps<{
     siteId: number;
     aiAvailable: boolean;
     aiBusy: boolean;
-    sectionStyleChoices: Option[];
+    choices: SiteDesignChoices;
     sectionVariantChoices: Record<string, Option[]>;
     canMoveUp: boolean;
     canMoveDown: boolean;
@@ -418,6 +419,53 @@ const setSectionStyle = (value: string) => {
         );
     }
 };
+
+const SITE_DEFAULT = 'default';
+
+const isHomeSection = computed(() => {
+    const key = sectionSelection.value?.key ?? '';
+
+    return key.startsWith('custom:') || props.choices.homeSections.some((section) => section.value === key);
+});
+
+const canDivide = computed(
+    () => isHomeSection.value || ['cta', 'footer'].includes(sectionSelection.value?.key ?? ''),
+);
+
+const canAnimate = computed(() => isHomeSection.value || sectionSelection.value?.key === 'cta');
+
+const showLogoSettings = computed(
+    () =>
+        (imageSelection.value?.slot as string | undefined) === 'logo' ||
+        ['header', 'footer'].includes(sectionSelection.value?.key ?? ''),
+);
+
+const sectionSetting = (group: 'section_dividers' | 'section_motion') => {
+    const key = sectionSelection.value?.key;
+
+    return (key ? props.draft[group]?.[key] : undefined) ?? SITE_DEFAULT;
+};
+
+const setSectionSetting = (group: 'section_dividers' | 'section_motion', value: unknown) => {
+    const selection = sectionSelection.value;
+
+    if (selection) {
+        emit(
+            'commit',
+            [{ op: 'set', path: `${group}.${selection.key}`, value: value === SITE_DEFAULT ? null : String(value) }],
+            { reload: true, immediate: true },
+        );
+    }
+};
+
+const sectionEffects = computed(() => [
+    ...(canDivide.value
+        ? [{ group: 'section_dividers' as const, label: 'Divider above this section', options: props.choices.dividerShape }]
+        : []),
+    ...(canAnimate.value
+        ? [{ group: 'section_motion' as const, label: 'Animation on scroll', options: props.choices.motionScroll }]
+        : []),
+]);
 
 const canReorderSection = computed(() => {
     const key = sectionSelection.value?.key;
@@ -834,6 +882,13 @@ const textareaClass =
             </div>
         </template>
 
+        <LogoSettings
+            v-if="showLogoSettings"
+            :draft="draft"
+            :class="imageSelection ? 'border-t pt-4' : ''"
+            @commit="(operations, options) => $emit('commit', operations, options)"
+        />
+
         <template v-if="sectionSelection">
             <div class="grid gap-3">
                 <div>
@@ -860,7 +915,7 @@ const textareaClass =
                         Changes this section only. The rest of the template stays.
                     </p>
                 </div>
-                <div class="grid gap-2">
+                <div v-if="isHomeSection" class="grid gap-2">
                     <Label>Background</Label>
                     <div class="flex flex-wrap gap-1.5" role="group" aria-label="Section background">
                         <Button
@@ -872,7 +927,7 @@ const textareaClass =
                             Template default
                         </Button>
                         <Button
-                            v-for="choice in sectionStyleChoices"
+                            v-for="choice in choices.sectionStyle"
                             :key="choice.value"
                             type="button"
                             size="sm"
@@ -882,6 +937,28 @@ const textareaClass =
                             {{ choice.label }}
                         </Button>
                     </div>
+                </div>
+                <div v-for="effect in sectionEffects" :key="effect.group" class="grid gap-2">
+                    <Label>{{ effect.label }}</Label>
+                    <Select
+                        :model-value="sectionSetting(effect.group)"
+                        @update:model-value="setSectionSetting(effect.group, $event)"
+                    >
+                        <SelectTrigger class="w-full" :data-test="effect.group">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="default">Same as the whole site</SelectItem>
+                            <SelectItem value="none">None</SelectItem>
+                            <SelectItem
+                                v-for="option in effect.options"
+                                :key="option.value"
+                                :value="option.value"
+                            >
+                                {{ option.label }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
                 </div>
                 <div v-if="canReorderSection" class="flex flex-wrap gap-2">
                     <Button

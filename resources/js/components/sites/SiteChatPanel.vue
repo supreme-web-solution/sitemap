@@ -30,7 +30,7 @@ const teamSlug = computed(() => page.props.currentTeam?.slug ?? '');
 
 const aiContext = inject<ComputedRef<SiteEditorAiContext>>(
     'siteEditorAiContext',
-    computed(() => ({ design_target: null, preview_edits: [], label: null })),
+    computed(() => ({ page: null, design_target: null, preview_edits: [], label: null })),
 );
 
 const form = useForm<{
@@ -277,7 +277,12 @@ const submit = () => {
         attachments: File[];
         design_target?: string;
         preview_edits?: PreviewEdit[];
+        page_path?: string;
     } = { body: text, attachments: [...form.attachments] };
+
+    if (aiContext.value.page !== null) {
+        payload.page_path = aiContext.value.page;
+    }
 
     if (aiContext.value.design_target) {
         payload.design_target = aiContext.value.design_target;
@@ -565,9 +570,9 @@ const cancelEdit = () => {
                         ref="composer"
                         v-model="form.body"
                         rows="3"
-                        maxlength="1000"
+                        maxlength="4000"
                         class="w-full resize-none border-0 bg-transparent px-3 py-2 text-sm focus-visible:outline-none"
-                        placeholder="Describe a change, or paste screenshots (up to 5)…"
+                        placeholder="Ask for any change on any page, or paste a design to copy (up to 5 images)…"
                         :disabled="chat.busy || form.processing"
                         aria-label="AI edit instruction"
                         @keydown.enter.exact.prevent="submit"

@@ -2,6 +2,9 @@
 
 return [
 
+    // The AI editor that reads pages and edits the whole website. Set to false to use the older planner.
+    'ai_editor' => (bool) env('SITE_AI_EDITOR', true),
+
     // Tool-based edit executor (describe template, set fields, blueprints). Falls back to JSON planner if disabled.
     'use_edit_executor' => env('SITE_EDIT_USE_EXECUTOR', true),
 

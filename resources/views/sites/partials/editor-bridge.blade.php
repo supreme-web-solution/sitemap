@@ -718,6 +718,7 @@
                 closeOverlay(true);
                 mode = message.mode === 'preview' ? 'preview' : 'edit';
                 root.classList.toggle('sm-preview-mode', mode === 'preview');
+                window.smMotion?.[mode === 'preview' ? 'play' : 'stop']();
                 setHover(null);
                 clearSelection();
                 clearSectionSelection();
@@ -770,6 +771,7 @@
 
         send('ready', {
             path: window.location.pathname,
+            page: @json($page['path'] ?? ''),
             title: document.title,
             sections: sections().map((item) => ({ key: item.dataset.section, label: item.dataset.sectionLabel || item.dataset.section })),
         });

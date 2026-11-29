@@ -26,7 +26,7 @@
         .site-header { position: fixed; top: 0; left: 0; right: 0; z-index: 40; width: 100%; background: transparent; border-bottom: 1px solid transparent; transition: background .28s ease, border-color .28s ease, box-shadow .28s ease, color .28s ease; }
         .site-header .container { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: 1.15rem; padding-bottom: 1.15rem; transition: padding .28s ease; }
         .brand { display: flex; align-items: center; gap: .75rem; min-width: 0; font-weight: 700; font-size: 1.1rem; text-decoration: none; }
-        .brand > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .brand-mark { width: 2.25rem; height: 2.25rem; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-weight: 800; transition: width .28s ease, height .28s ease; }
         .brand-logo { height: 2.5rem; width: auto; max-width: 9rem; object-fit: contain; transition: height .28s ease, max-width .28s ease; }
         .gallery { display: grid; gap: 1rem; margin-top: 2.5rem; min-width: 0; max-width: 100%; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
@@ -378,9 +378,21 @@
         .mobile-menu summary { list-style: none; cursor: pointer; width: 2.6rem; height: 2.6rem; display: grid; place-content: center; gap: .3rem; border-radius: var(--radius); border: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
         .mobile-menu summary::-webkit-details-marker { display: none; }
         .mobile-menu summary span { display: block; width: 1.2rem; height: 2px; background: currentColor; }
-        .mobile-menu nav { position: absolute; right: 0; top: calc(100% + .75rem); min-width: 13rem; display: grid; padding: .5rem; border-radius: var(--radius); background: var(--surface, #fff); color: var(--ink, #0f172a); border: 1px solid var(--line, #e2e8f0); box-shadow: 0 18px 40px rgba(0,0,0,.18); }
+        .mobile-menu nav { position: absolute; right: 0; top: calc(100% + .75rem); min-width: 13rem; width: max-content; max-width: min(18rem, calc(100vw - 2.5rem)); max-height: calc(100vh - 7rem); overflow-y: auto; display: grid; padding: .5rem; border-radius: var(--radius); background: var(--surface, #fff); color: var(--ink, #0f172a); border: 1px solid var(--line, #e2e8f0); box-shadow: 0 18px 40px rgba(0,0,0,.18); }
         .mobile-menu nav a { padding: .75rem .9rem; text-decoration: none; border-radius: var(--radius); font-weight: 500; }
         .mobile-menu nav a[aria-current="page"] { color: var(--accent); font-weight: 700; }
+        .mobile-sub { display: grid; margin: 0 0 .25rem .9rem; border-left: 2px solid var(--line, #e2e8f0); }
+        .mobile-menu .mobile-sub a { padding: .5rem .75rem; font-size: .9rem; font-weight: 400; line-height: 1.35; }
+        .nav-item { position: relative; }
+        .nav-item::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 1rem; }
+        .nav-caret { display: inline-block; width: .4rem; height: .4rem; margin-left: .45rem; vertical-align: .18rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+        .nav-drop { position: absolute; left: -.9rem; top: calc(100% + .9rem); z-index: 5; display: grid; width: 18rem; max-height: min(70vh, 32rem); overflow-y: auto; padding: .45rem; border-radius: var(--radius); background: var(--surface, #fff); border: 1px solid var(--line, #e2e8f0); box-shadow: 0 18px 40px rgba(0,0,0,.18); opacity: 0; visibility: hidden; translate: 0 .4rem; transition: opacity .18s ease, translate .18s ease, visibility .18s; }
+        .nav-item:hover .nav-drop, .nav-item:focus-within .nav-drop, .nav-item.is-open .nav-drop { opacity: 1; visibility: visible; translate: none; }
+        /* Menu links are styled for the bar, including over photos; inside the list they sit on a panel. */
+        .site-header .nav .nav-drop a { display: block; padding: .6rem .75rem; border-radius: var(--radius); background: transparent; color: var(--ink, #0f172a) !important; font-weight: 500; line-height: 1.35; opacity: 1; white-space: normal; overflow-wrap: anywhere; }
+        .site-header .nav .nav-drop a::after { display: none; }
+        .site-header .nav .nav-drop a:hover, .site-header .nav .nav-drop a:focus-visible { background: color-mix(in srgb, var(--accent) 14%, transparent) !important; }
+        .site-header .nav .nav-drop a[aria-current="page"] { color: var(--accent) !important; font-weight: 700; }
         .hero.page-hero { min-height: 56vh; display: flex; flex-direction: column; justify-content: center; align-items: stretch; color: #fff; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 58%, #0b1220), #0b1220); }
         .hero.page-hero .hero-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; clip-path: none; border-radius: 0; box-shadow: none; opacity: 1; }
         .hero.page-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(8,12,24,.82) 0%, rgba(8,12,24,.5) 55%, rgba(8,12,24,.28) 100%); }
@@ -469,6 +481,12 @@
     @if ($designCss)
         <style>{!! $designCss !!}</style>
     @endif
+    @if (! empty($customFontsUrl))
+        <link rel="stylesheet" href="{{ $customFontsUrl }}">
+    @endif
+    @if (! empty($customCss))
+        <style data-site-css>{!! $customCss !!}</style>
+    @endif
     @if (! empty($sectionCss))
         <style>{!! $sectionCss !!}</style>
     @endif
@@ -488,7 +506,8 @@
         </style>
     @endif
     <style>
-        [data-sec-style="tint"] > section:not(.cta-band) { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+        [data-sec-style="light"] > section:not(.cta-band) { background: var(--bg, var(--cream, #fff)); color: var(--ink, #0f172a); }
+        [data-sec-style="tint"] > section:not(.cta-band) { background: color-mix(in srgb, var(--accent) 9%, var(--bg, var(--cream, #fff))); color: var(--ink, #0f172a); }
         [data-sec-style="accent"] > section:not(.cta-band) { background: var(--accent); color: var(--on-accent); }
         [data-sec-style="dark"] > section:not(.cta-band) { background: #0f172a; color: #f8fafc; }
         [data-sec-style="accent"] .section-label, [data-sec-style="accent"] .more-link { color: inherit; }
@@ -497,6 +516,51 @@
         [data-sec-style="dark"] .service, [data-sec-style="dark"] .faq details, [data-sec-style="dark"] .review-card {
             background: color-mix(in srgb, currentColor 8%, transparent); border-color: color-mix(in srgb, currentColor 20%, transparent); color: inherit;
         }
+        /* Text, cards and buttons stay readable on a coloured or dark section. */
+        :is([data-sec-style="accent"], [data-sec-style="dark"]) :is(.section-title, .section-intro, .about-text, .mission-body, .prose, .service p, .why-points, .process-steps, .hours, .hours td, .contact-form label, .contact-list, .review-meta small, .reviews-source, .reviews-summary) { color: inherit; }
+        :is([data-sec-style="accent"], [data-sec-style="dark"]) :is(.process-step, .why-point, .reviews-controls button) { background: color-mix(in srgb, currentColor 8%, transparent); border-color: color-mix(in srgb, currentColor 20%, transparent); color: inherit; }
+        [data-sec-style="accent"] :is(.process-step__num, .why-point__num, .required-mark, .service-icon) { color: inherit; }
+        [data-sec-style="accent"] .service-icon { background: color-mix(in srgb, currentColor 14%, transparent); }
+        [data-sec-style="accent"] :is(.why-point, .process-step)::before, [data-sec-style="accent"] .spotlight-dots button.is-active { background: currentColor; }
+        [data-sec-style="accent"] .service { border-top-color: color-mix(in srgb, currentColor 45%, transparent); }
+        [data-sec-style="accent"] .btn-primary { background: var(--on-accent); color: var(--accent); }
+        [data-sec-style="accent"] .btn-secondary, [data-sec-style="dark"] .btn-secondary { background: transparent; color: inherit; border-color: currentColor; }
+        /* A large logo hangs below the bar at the top of the page and fits inside it once scrolled. */
+        body.has-logo-size .site-header .brand .brand-logo, body.has-logo-size .site-header .brand .brand-mark {
+            --logo-base: 2.5rem;
+            --logo-now: min(var(--logo-size), max(var(--logo-base), 24vw));
+            flex: none; height: var(--logo-now);
+            margin-top: max(0px, calc((var(--logo-base) - var(--logo-now)) / 2));
+            margin-bottom: calc(var(--logo-base) - var(--logo-now) - max(0px, (var(--logo-base) - var(--logo-now)) / 2));
+            transition: height .28s ease, width .28s ease, margin .28s ease, max-width .28s ease;
+        }
+        body.has-logo-size .site-header .brand .brand-logo { max-width: min(calc(var(--logo-now) * 5), 46vw); object-position: left top; }
+        body.has-logo-size .site-header .brand .brand-mark { --logo-base: 2.25rem; width: var(--logo-now); font-size: calc(var(--logo-now) * .45); }
+        body.has-logo-size:not(.is-scrolled):is(.has-overlay-nav, .hero-v-overlay, .hero-v-card) .site-header .brand .brand-logo { --logo-base: 3.4rem; }
+        body.has-logo-size:not(.is-scrolled):is(.has-overlay-nav, .hero-v-overlay, .hero-v-card) .site-header .brand .brand-mark { --logo-base: 2.9rem; }
+        body.has-logo-size.is-scrolled .site-header .brand .brand-logo, body.has-logo-size.is-scrolled .site-header .brand .brand-mark { --logo-now: min(var(--logo-size), var(--logo-base)); }
+        /* Phones and tablets keep the logo inside the bar, however large it is on a computer. */
+        @media (max-width: 1024px) {
+            body.has-logo-size .site-header .brand .brand-logo, body.has-logo-size .site-header .brand .brand-mark {
+                --logo-cap: 3.5rem;
+                --logo-now: min(var(--logo-size), max(var(--logo-base), var(--logo-cap)));
+                margin-block: calc((var(--logo-base) - var(--logo-now)) / 2);
+            }
+        }
+        @media (max-width: 640px) {
+            body.has-logo-size .site-header .brand .brand-logo, body.has-logo-size .site-header .brand .brand-mark { --logo-cap: 2.75rem; }
+        }
+        /* Inner page banners are short, so their text starts below a logo that hangs under the menu bar. */
+        @media (min-width: 1025px) {
+            body.has-logo-size .hero.page-hero .container { padding-top: max(6.5rem, calc(min(var(--logo-size), 24vw) + 3.5rem)); }
+            /* The home banner's first line starts below it too, on screens too short to leave room. */
+            body.has-logo-size .hero:not(.page-hero) .container > :first-child { margin-top: max(0px, calc(min(var(--logo-size), 24vw) - 3.5rem)); }
+        }
+        /* A large footer logo keeps its size, and the name moves under it when there is no room beside it. */
+        body.has-footer-logo-size .footer-brand .brand { max-width: 100%; flex-wrap: wrap; }
+        body.has-footer-logo-size .footer-brand .brand-name { max-width: 100%; white-space: normal; }
+        body.has-footer-logo-size .footer-brand .brand-logo { flex: none; height: var(--footer-logo-size); max-width: 100%; object-position: left center; }
+        body.has-footer-logo-size .footer-brand .brand-mark { flex: none; width: var(--footer-logo-size); height: var(--footer-logo-size); font-size: calc(var(--footer-logo-size) * .45); }
         body:not(.is-scrolled):not(.has-overlay-nav):not(.hero-v-overlay):not(.hero-v-card) .site-header {
             background: color-mix(in srgb, var(--bg, var(--cream, #fff)) 88%, transparent);
             backdrop-filter: blur(12px);
@@ -515,27 +579,72 @@
         @media (max-width: 900px) {
             body:is(.has-overlay-nav, .hero-v-overlay, .hero-v-card) .hero .container { padding-top: 6.5rem; }
             body.has-overlay-nav .page-hero .container { padding-top: 7.5rem; }
+            /* The classic banner puts its photo above the text on narrow screens, not beside it. */
+            body:not([class*="hero-v-"]) .hero:not(.page-hero) { flex-direction: column; justify-content: center; }
+            body:not([class*="hero-v-"]) .hero:not(.page-hero) > .container { width: 100%; }
+        }
+        /* On phones every button spans the width of its section. The menu bar and sticky buttons keep their own layout. */
+        @media (max-width: 640px) {
+            body .btn:not(.header-cta, .mobile-cta) { display: flex; width: 100%; justify-content: center; text-align: center; }
+            body :is(.hero-actions, .section-actions) { flex-direction: column; align-items: stretch; align-self: stretch; width: 100%; }
         }
     </style>
+    @if (! empty($logoCss))
+        <style>{!! $logoCss !!}</style>
+    @endif
+    @if (! empty($dividerCss) && empty($thumbnail))
+        <style>{!! $dividerCss !!}</style>
+    @endif
+    @if (! empty($usesMotion) && empty($thumbnail))
+        @include('sites.partials.motion-styles')
+    @endif
     @if ($editing)
         @include('sites.partials.editor-styles')
     @endif
     @include('sites.partials.image-fallback')
 </head>
-<body class="{{ trim(($layoutClass ?? '').' '.($asPreview && empty($thumbnail) ? 'has-claim-bar' : '').' '.(($page['type'] ?? 'home') !== 'home' ? 'has-overlay-nav' : '')) }}">
+<body class="{{ trim(($layoutClass ?? '').' '.($asPreview && empty($thumbnail) ? 'has-claim-bar' : '').' '.(($page['type'] ?? 'home') !== 'home' ? 'has-overlay-nav' : '').' '.($logoClasses ?? '')) }}"@if (! empty($dividerShape)) data-divider="{{ $dividerShape }}"@endif{!! $motionAttributes ?? '' !!}>
+    @php
+        // Every service on offer, listed under the Services menu item.
+        $serviceMenu = collect($services ?? [])
+            ->map(fn (array $service) => [
+                'label' => $service['title'],
+                'url' => $urls->to(empty($service['slug']) ? 'services' : 'services/'.$service['slug']),
+                'current' => ! empty($service['slug']) && ($page['service']['slug'] ?? null) === $service['slug'],
+            ])
+            ->concat(collect($content['additional_services'] ?? [])->map(fn (string $title) => [
+                'label' => $title,
+                'url' => $urls->to('services'),
+                'current' => false,
+            ]));
+        $showHeaderName ??= true;
+    @endphp
     <header class="site-header"{!! $e->section('header', 'Header') !!}>
         <div class="container">
-            <a href="{{ $urls->to() }}" class="brand">
+            <a href="{{ $urls->to() }}" class="brand"@unless ($showHeaderName) aria-label="{{ $lead->name }}"@endunless>
                 @if ($logoUrl)
                     <img class="brand-logo" src="{{ $logoUrl }}" alt="{{ $lead->name }} logo"{!! $e->image('logo', null, 'Logo') !!}>
                 @else
                     <span class="brand-mark"{!! $e->image('logo', null, 'Logo') !!}>{{ \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($lead->name, 0, 1)) }}</span>
                 @endif
-                <span>{{ $lead->name }}</span>
+                @if ($showHeaderName)
+                    <span class="brand-name">{{ $lead->name }}</span>
+                @endif
             </a>
             <nav class="nav" aria-label="Main">
                 @foreach ($nav as $item)
-                    <a href="{{ $item['url'] }}" @if ($item['key'] === $page['key']) aria-current="page" @endif>{{ $item['label'] }}</a>
+                    @if ($item['key'] === 'services' && $serviceMenu->isNotEmpty())
+                        <div class="nav-item">
+                            <a href="{{ $item['url'] }}" @if ($item['key'] === $page['key']) aria-current="page" @endif>{{ $item['label'] }}<span class="nav-caret" aria-hidden="true"></span></a>
+                            <div class="nav-drop">
+                                @foreach ($serviceMenu as $service)
+                                    <a href="{{ $service['url'] }}" @if ($service['current']) aria-current="page" @endif>{{ $service['label'] }}</a>
+                                @endforeach
+                            </div>
+                        </div>
+                    @else
+                        <a href="{{ $item['url'] }}" @if ($item['key'] === $page['key']) aria-current="page" @endif>{{ $item['label'] }}</a>
+                    @endif
                 @endforeach
             </nav>
             <div class="header-actions">
@@ -552,6 +661,13 @@
                     <nav aria-label="Mobile">
                         @foreach ($nav as $item)
                             <a href="{{ $item['url'] }}" @if ($item['key'] === $page['key']) aria-current="page" @endif>{{ $item['label'] }}</a>
+                            @if ($item['key'] === 'services' && $serviceMenu->isNotEmpty())
+                                <div class="mobile-sub">
+                                    @foreach ($serviceMenu as $service)
+                                        <a href="{{ $service['url'] }}" @if ($service['current']) aria-current="page" @endif>{{ $service['label'] }}</a>
+                                    @endforeach
+                                </div>
+                            @endif
                         @endforeach
                     </nav>
                 </details>
@@ -561,6 +677,12 @@
 
     <main id="top">
         @yield('main')
+
+        @if (! empty($pageBlock))
+            <section class="block page-block page-block--{{ $page['type'] }}">
+                <div class="container">{!! $pageBlock !!}</div>
+            </section>
+        @endif
     </main>
 
     @if (($page['key'] ?? '') !== 'contact')
@@ -619,6 +741,23 @@
             @endif
 
     <script>
+        (() => {
+            // Touch screens have no hover: the first tap opens the services list, the next follows the link.
+            if (! window.matchMedia('(hover: none)').matches) {
+                return;
+            }
+
+            document.addEventListener('click', (event) => {
+                document.querySelectorAll('.nav-item').forEach((item) => {
+                    if (! item.contains(event.target)) {
+                        item.classList.remove('is-open');
+                    } else if (! item.classList.contains('is-open') && event.target.closest('.nav-item > a')) {
+                        event.preventDefault();
+                        item.classList.add('is-open');
+                    }
+                });
+            });
+        })();
         (() => {
             const update = () => document.body.classList.toggle('is-scrolled', window.scrollY > 24);
             update();
@@ -724,6 +863,10 @@
             });
         })();
     </script>
+
+    @if (! empty($usesMotion) && empty($thumbnail))
+        @include('sites.partials.motion-script')
+    @endif
 
     @if ($editing)
         @include('sites.partials.editor-bridge')

@@ -3,6 +3,7 @@
 namespace App\Services\SiteBuilder;
 
 use App\Enums\SiteSection;
+use Closure;
 
 /**
  * Agency-chosen design tokens layered on top of a template: fonts, corner style, spacing
@@ -46,7 +47,7 @@ class SiteDesign
     /**
      * @var list<string>
      */
-    public const SECTION_STYLES = ['tint', 'accent', 'dark'];
+    public const SECTION_STYLES = ['light', 'tint', 'accent', 'dark'];
 
     /**
      * Allowed values for each design token.
@@ -70,15 +71,83 @@ class SiteDesign
     public static function choices(): array
     {
         return [
-            'font' => collect(self::FONTS)->map(fn (array $font, string $key) => ['value' => $key, 'label' => $font['label']])->values()->all(),
-            'radius' => collect(self::RADII)->map(fn (array $radius, string $key) => ['value' => $key, 'label' => $radius['label']])->values()->all(),
-            'spacing' => collect(self::SPACINGS)->map(fn (array $spacing, string $key) => ['value' => $key, 'label' => $spacing['label']])->values()->all(),
+            'font' => self::asOptions(array_map(fn (array $font) => $font['label'], self::FONTS)),
+            'radius' => self::asOptions(array_map(fn (array $radius) => $radius['label'], self::RADII)),
+            'spacing' => self::asOptions(array_map(fn (array $spacing) => $spacing['label'], self::SPACINGS)),
             'sectionStyle' => [
+                ['value' => 'light', 'label' => 'Plain'],
                 ['value' => 'tint', 'label' => 'Soft tint'],
                 ['value' => 'accent', 'label' => 'Brand colour'],
                 ['value' => 'dark', 'label' => 'Dark'],
             ],
+            'homeSections' => array_values(SiteSection::options()),
+            'dividerShape' => self::asOptions(array_map(fn (array $shape) => $shape['label'], SiteDividers::SHAPES)),
+            'sectionColors' => self::asOptions(array_map(fn (array $colors) => $colors['label'], SiteDividers::COLOURS)),
+            'motionLoad' => self::asOptions(SiteMotion::OPTIONS['load']),
+            'motionScroll' => self::asOptions(SiteMotion::OPTIONS['scroll']),
+            'motionSpeed' => self::asOptions(SiteMotion::OPTIONS['speed']),
+            'motionHover' => self::asOptions(SiteMotion::OPTIONS['hover']),
         ];
+    }
+
+    /**
+     * @param  array<string, string>  $labels
+     * @return list<array{value: string, label: string}>
+     */
+    protected static function asOptions(array $labels): array
+    {
+        return array_map(
+            fn (string $value, string $label) => ['value' => $value, 'label' => $label],
+            array_keys($labels),
+            array_values($labels),
+        );
+    }
+
+    /**
+     * Whether the key names a home page section, built in or added by the user.
+     */
+    public static function isHomeSectionKey(string $key): bool
+    {
+        return SiteSection::tryFrom($key) !== null || CustomHomeSection::isKey($key);
+    }
+
+    /**
+     * A validation rule for settings kept per section, such as backgrounds and dividers.
+     *
+     * @param  list<string>  $extraKeys  sections allowed besides the home page ones
+     */
+    public static function sectionKeysRule(array $extraKeys = []): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($extraKeys): void {
+            foreach (array_keys((array) $value) as $key) {
+                if (! self::isHomeSectionKey((string) $key) && ! in_array($key, $extraKeys, true)) {
+                    $fail(__('Unknown section: :section.', ['section' => $key]));
+                }
+            }
+        };
+    }
+
+    /**
+     * Keep only allowed values for known sections.
+     *
+     * @param  array<string, mixed>|null  $values
+     * @param  list<string>  $allowed
+     * @param  list<string>  $extraKeys
+     * @return array<string, string>
+     */
+    public static function cleanBySection(?array $values, array $allowed, array $extraKeys = []): array
+    {
+        $clean = [];
+
+        foreach ($values ?? [] as $key => $value) {
+            $known = self::isHomeSectionKey((string) $key) || in_array($key, $extraKeys, true);
+
+            if ($known && is_string($value) && in_array($value, $allowed, true)) {
+                $clean[$key] = $value;
+            }
+        }
+
+        return $clean;
     }
 
     /**
@@ -110,17 +179,7 @@ class SiteDesign
      */
     public static function cleanSectionStyles(?array $styles): array
     {
-        $clean = [];
-
-        foreach (SiteSection::cases() as $section) {
-            $value = $styles[$section->value] ?? null;
-
-            if (is_string($value) && in_array($value, self::SECTION_STYLES, true)) {
-                $clean[$section->value] = $value;
-            }
-        }
-
-        return $clean;
+        return self::cleanBySection($styles, self::SECTION_STYLES);
     }
 
     /**

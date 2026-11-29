@@ -5,10 +5,7 @@
 @endphp
 <section
     class="cta-band"
-    @if (! empty($editing))
-        data-section="cta"
-        data-section-label="Call-to-action banner"
-    @endif
+    {!! $e->section('cta', 'Call-to-action banner') !!}
     @if (filled($ctaImage) && in_array($ctaVariant, ['photo', 'split', 'solid'], true))
         style="--cta-image: url('{{ $ctaImage }}')"
     @endif

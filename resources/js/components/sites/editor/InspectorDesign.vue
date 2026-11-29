@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { LoaderCircle, Palette } from '@lucide/vue';
+import { LoaderCircle, Palette, Play } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -10,6 +10,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import type { CommitOptions } from '@/composables/useSiteEditor';
 import type { EditOp } from '@/lib/siteEditor/document';
 import type { Option, SiteDesignChoices, SiteDocument } from '@/types';
@@ -27,6 +28,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     commit: [operations: EditOp[], options?: CommitOptions];
     'pull-brand': [];
+    'play-animations': [];
 }>();
 
 const DEFAULT = 'default';
@@ -48,6 +50,56 @@ const setDesign = (token: 'font' | 'radius' | 'spacing', value: unknown) =>
 
 const setReviewsStyle = (value: unknown) =>
     emit('commit', [{ op: 'set', path: 'reviews_style', value: String(value) }], { reload: true, immediate: true });
+
+const setLook = (path: string, value: unknown) =>
+    emit(
+        'commit',
+        [{ op: 'set', path, value: value === DEFAULT || value === false ? null : value }],
+        { reload: true, immediate: true },
+    );
+
+const styledSections = computed(() =>
+    Object.entries(props.draft.section_css ?? {})
+        .filter(([, css]) => css)
+        .map(([key]) => key),
+);
+
+const hasAiStyling = computed(
+    () => Boolean(props.draft.custom_css) || styledSections.value.length > 0,
+);
+
+const removeAiStyling = () =>
+    emit(
+        'commit',
+        [
+            { op: 'set', path: 'custom_css', value: '' },
+            { op: 'set', path: 'custom_fonts', value: [] },
+            ...styledSections.value.map((key): EditOp => ({ op: 'set', path: `section_css.${key}`, value: '' })),
+        ],
+        { reload: true, immediate: true },
+    );
+
+const dividerSettings: { key: 'shape' | 'colors'; label: string; empty: string; options: Option[] }[] = [
+    { key: 'shape', label: 'Divider shape', empty: 'Straight edges', options: props.choices.dividerShape },
+    { key: 'colors', label: 'Section colours', empty: 'Template colours', options: props.choices.sectionColors },
+];
+
+const motionSettings: {
+    key: 'load' | 'scroll' | 'speed' | 'hover';
+    label: string;
+    empty: string;
+    options: Option[];
+}[] = [
+    { key: 'load', label: 'When the page opens', empty: 'No animation', options: props.choices.motionLoad },
+    { key: 'scroll', label: 'While scrolling', empty: 'No animation', options: props.choices.motionScroll },
+    { key: 'hover', label: 'Pointing at cards', empty: 'No animation', options: props.choices.motionHover },
+    { key: 'speed', label: 'Speed', empty: 'Normal', options: props.choices.motionSpeed },
+];
+
+const motionSwitches: { key: 'hero_zoom' | 'parallax'; label: string }[] = [
+    { key: 'hero_zoom', label: 'Slow zoom on the main photo' },
+    { key: 'parallax', label: 'Photos drift while scrolling' },
+];
 
 const tokens: { token: 'font' | 'radius' | 'spacing'; label: string; options: Option[] }[] = [
     { token: 'font', label: 'Fonts', options: props.choices.font },
@@ -145,6 +197,96 @@ const tokens: { token: 'font' | 'radius' | 'spacing'; label: string; options: Op
                     </SelectContent>
                 </Select>
             </div>
+        </section>
+
+        <section class="grid gap-3 border-t pt-5" data-test="design-dividers">
+            <h3 class="text-sm font-medium">Section dividers</h3>
+            <div v-for="item in dividerSettings" :key="item.key" class="grid gap-2">
+                <Label>{{ item.label }}</Label>
+                <Select
+                    :model-value="draft.dividers?.[item.key] ?? DEFAULT"
+                    @update:model-value="setLook(`dividers.${item.key}`, $event)"
+                >
+                    <SelectTrigger class="w-full" :data-test="`dividers-${item.key}`">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem :value="DEFAULT">{{ item.empty }}</SelectItem>
+                        <SelectItem v-for="option in item.options" :key="option.value" :value="option.value">
+                            {{ option.label }}
+                        </SelectItem>
+                    </SelectContent>
+                </Select>
+            </div>
+            <p class="text-xs text-muted-foreground">
+                Select a section in the preview to give it its own divider or background.
+            </p>
+        </section>
+
+        <section class="grid gap-3 border-t pt-5" data-test="design-motion">
+            <h3 class="text-sm font-medium">Animations</h3>
+            <div v-for="item in motionSettings" :key="item.key" class="grid gap-2">
+                <Label>{{ item.label }}</Label>
+                <Select
+                    :model-value="draft.motion?.[item.key] ?? DEFAULT"
+                    @update:model-value="setLook(`motion.${item.key}`, $event)"
+                >
+                    <SelectTrigger class="w-full" :data-test="`motion-${item.key}`">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem :value="DEFAULT">{{ item.empty }}</SelectItem>
+                        <SelectItem v-for="option in item.options" :key="option.value" :value="option.value">
+                            {{ option.label }}
+                        </SelectItem>
+                    </SelectContent>
+                </Select>
+            </div>
+            <label
+                v-for="item in motionSwitches"
+                :key="item.key"
+                class="flex items-center justify-between gap-3 text-sm"
+            >
+                {{ item.label }}
+                <Switch
+                    :model-value="Boolean(draft.motion?.[item.key])"
+                    :data-test="`motion-${item.key}`"
+                    @update:model-value="(on: boolean) => setLook(`motion.${item.key}`, on)"
+                />
+            </label>
+            <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                class="w-fit"
+                data-test="play-animations"
+                @click="$emit('play-animations')"
+            >
+                <Play /> Preview animations
+            </Button>
+            <p class="text-xs text-muted-foreground">
+                The page stays still while you edit. Visitors who turn off motion on their device see
+                it still too.
+            </p>
+        </section>
+
+        <section v-if="hasAiStyling" class="grid gap-3 border-t pt-5">
+            <h3 class="text-sm font-medium">AI styling</h3>
+            <p class="text-xs text-muted-foreground">
+                The AI chat has added its own styles to this website. They can override the choices
+                above. Removing them keeps the text and sections, but sections the AI designed lose
+                their custom look.
+            </p>
+            <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                class="w-fit"
+                data-test="remove-ai-styling"
+                @click="removeAiStyling"
+            >
+                Remove AI styling
+            </Button>
         </section>
 
         <section v-if="draft.sections.includes('reviews')" class="grid gap-3 border-t pt-5">

@@ -9,13 +9,15 @@
     </div>
     <div class="footer-main container">
         <div class="footer-brand">
-            <a href="{{ $urls->to() }}" class="brand">
+            <a href="{{ $urls->to() }}" class="brand"@unless ($showFooterName ?? true) aria-label="{{ $lead->name }}"@endunless>
                 @if ($logoUrl)
-                    <img class="brand-logo" src="{{ $logoUrl }}" alt="{{ $lead->name }} logo">
+                    <img class="brand-logo" src="{{ $logoUrl }}" alt="{{ $lead->name }} logo"{!! $e->image('logo', null, 'Logo') !!}>
                 @else
-                    <span class="brand-mark">{{ \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($lead->name, 0, 1)) }}</span>
+                    <span class="brand-mark"{!! $e->image('logo', null, 'Logo') !!}>{{ \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($lead->name, 0, 1)) }}</span>
                 @endif
-                <span>{{ $lead->name }}</span>
+                @if ($showFooterName ?? true)
+                    <span class="brand-name">{{ $lead->name }}</span>
+                @endif
             </a>
             <p class="keeps-lines"{!! $e->text('tagline', 'Tagline', 200, true) !!}>{{ $content['tagline'] }}</p>
             @if (! empty($socialLinks))

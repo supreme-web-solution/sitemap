@@ -57,7 +57,7 @@ export type EditorSelection =
 export type FrameSection = { key: string; label: string };
 
 export type FrameMessage =
-    | { type: 'ready'; path: string; title: string; sections: FrameSection[] }
+    | { type: 'ready'; path: string; page: string; title: string; sections: FrameSection[] }
     | ({ type: 'select' } & EditorSelection)
     | {
           type: 'edit';

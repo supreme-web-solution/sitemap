@@ -19,11 +19,18 @@ class SiteContentSchema
     public const MAX_FAQS = 10;
 
     /**
+     * Pages that can carry an extra block of their own layout, below the page's content.
+     *
+     * @var list<string>
+     */
+    public const PAGE_BLOCKS = ['about', 'services', 'service', 'gallery', 'blog', 'contact'];
+
+    /**
      * Content keys owned by the visual editor rather than by the AI.
      *
      * @var list<string>
      */
-    public const EDITOR_FIELDS = ['copy', 'design', 'section_styles', 'section_css', 'variants', 'process', 'why', 'default_locale', 'locales', 'translations', 'custom_pages', 'page_labels', 'custom_sections', 'hidden_sections', 'images', 'text_styles', 'brand'];
+    public const EDITOR_FIELDS = ['copy', 'design', 'section_styles', 'section_css', 'variants', 'process', 'why', 'default_locale', 'locales', 'translations', 'custom_pages', 'page_labels', 'custom_sections', 'hidden_sections', 'images', 'text_styles', 'brand', 'logo_display', 'dividers', 'section_dividers', 'motion', 'section_motion', 'custom_css', 'custom_fonts', 'page_blocks'];
 
     /**
      * Validation rules for a site specification.
@@ -63,7 +70,11 @@ class SiteContentSchema
             'custom_sections.*' => ['required', 'array'],
             'custom_sections.*.label' => ['required', 'string', 'max:40'],
             'custom_sections.*.headline' => ['required', 'string', 'max:120'],
-            'custom_sections.*.body' => ['required', 'string', 'max:4000'],
+            'custom_sections.*.body' => ['required_without:custom_sections.*.html', 'nullable', 'string', 'max:4000'],
+            'custom_sections.*.html' => ['sometimes', 'nullable', 'string', 'max:'.SiteHtmlSanitizer::MAX_LENGTH],
+            'page_blocks' => ['sometimes', 'nullable', 'array:'.implode(',', self::PAGE_BLOCKS)],
+            'page_blocks.*' => ['nullable', 'string', 'max:'.SiteHtmlSanitizer::MAX_LENGTH],
+            ...SiteCustomCss::rules(),
             'reviews_style' => ['sometimes', 'nullable', Rule::enum(ReviewsStyle::class)],
             'hidden_sections' => ['sometimes', 'array'],
             'hidden_sections.*' => ['string', 'distinct', Rule::in(SiteSection::defaultOrder())],
@@ -88,8 +99,19 @@ class SiteContentSchema
             'design.font' => ['nullable', Rule::in(SiteDesign::options()['font'])],
             'design.radius' => ['nullable', Rule::in(SiteDesign::options()['radius'])],
             'design.spacing' => ['nullable', Rule::in(SiteDesign::options()['spacing'])],
-            'section_styles' => ['sometimes', 'nullable', 'array:'.implode(',', array_column(SiteSection::cases(), 'value'))],
+            'section_styles' => ['sometimes', 'nullable', 'array', SiteDesign::sectionKeysRule()],
             'section_styles.*' => ['nullable', Rule::in(SiteDesign::SECTION_STYLES)],
+            ...SiteLogo::rules(),
+            'dividers' => ['sometimes', 'nullable', 'array:shape,colors'],
+            'dividers.shape' => ['nullable', Rule::in(array_keys(SiteDividers::SHAPES))],
+            'dividers.colors' => ['nullable', Rule::in(array_keys(SiteDividers::COLOURS))],
+            'section_dividers' => ['sometimes', 'nullable', 'array', SiteDesign::sectionKeysRule(SiteDividers::EXTRA_KEYS)],
+            'section_dividers.*' => ['nullable', Rule::in([SiteDividers::NONE, ...array_keys(SiteDividers::SHAPES)])],
+            'motion' => ['sometimes', 'nullable', 'array:'.implode(',', SiteMotion::keys())],
+            ...collect(SiteMotion::OPTIONS)->mapWithKeys(fn (array $options, string $key) => ['motion.'.$key => ['nullable', Rule::in(array_keys($options))]])->all(),
+            ...collect(SiteMotion::FLAGS)->mapWithKeys(fn (string $key) => ['motion.'.$key => ['nullable', 'boolean']])->all(),
+            'section_motion' => ['sometimes', 'nullable', 'array', SiteDesign::sectionKeysRule(SiteMotion::EXTRA_KEYS)],
+            'section_motion.*' => ['nullable', Rule::in([SiteMotion::NONE, ...array_keys(SiteMotion::OPTIONS['scroll'])])],
             'text_styles' => ['sometimes', 'nullable', 'array'],
             'variants' => ['sometimes', 'nullable', 'array:'.implode(',', array_keys(SectionVariants::CATALOG))],
             'section_css' => ['sometimes', 'nullable', 'array:'.implode(',', SiteSectionCss::keys())],
@@ -110,6 +132,7 @@ class SiteContentSchema
             'custom_pages.*.headline' => ['required', 'string', 'max:120'],
             'custom_pages.*.intro' => ['nullable', 'string', 'max:250'],
             'custom_pages.*.body' => ['required', 'string', 'max:8000'],
+            'custom_pages.*.html' => ['sometimes', 'nullable', 'string', 'max:'.SiteHtmlSanitizer::MAX_LENGTH],
             'custom_pages.*.cta_label' => ['nullable', 'string', 'max:40'],
             'custom_pages.*.city' => ['nullable', 'string', 'max:80'],
             'custom_pages.*.in_menu' => ['sometimes', 'boolean'],
@@ -296,6 +319,16 @@ class SiteContentSchema
             $content['section_styles'] = $styles;
         }
 
+        $looks = [
+            'logo_display' => SiteLogo::clean($validated['logo_display'] ?? null),
+            'dividers' => SiteDividers::clean($validated['dividers'] ?? null),
+            'section_dividers' => SiteDividers::cleanSections($validated['section_dividers'] ?? null),
+            'motion' => SiteMotion::clean($validated['motion'] ?? null),
+            'section_motion' => SiteMotion::cleanSections($validated['section_motion'] ?? null),
+        ];
+
+        $content = [...$content, ...array_filter($looks)];
+
         if (is_array($validated['text_styles'] ?? null)) {
             $textStyles = SiteTextStyles::clean($validated['text_styles']);
 
@@ -313,7 +346,30 @@ class SiteContentSchema
         }
 
         if (is_array($validated['custom_sections'] ?? null) && $validated['custom_sections'] !== []) {
-            $content['custom_sections'] = $validated['custom_sections'];
+            $content['custom_sections'] = array_map(function (array $block): array {
+                if (array_key_exists('html', $block)) {
+                    $block['html'] = SiteHtmlSanitizer::clean((string) $block['html']);
+                }
+
+                return array_filter($block, fn ($value) => $value !== null && $value !== '');
+            }, $validated['custom_sections']);
+        }
+
+        $pageBlocks = array_filter(array_map(
+            fn ($html) => SiteHtmlSanitizer::clean((string) $html),
+            $validated['page_blocks'] ?? [],
+        ));
+
+        if ($pageBlocks !== []) {
+            $content['page_blocks'] = $pageBlocks;
+        }
+
+        if ($customCss = SiteCustomCss::sanitize((string) ($validated['custom_css'] ?? ''))) {
+            $content['custom_css'] = $customCss;
+        }
+
+        if ($fonts = SiteCustomCss::fonts($validated['custom_fonts'] ?? null)) {
+            $content['custom_fonts'] = $fonts;
         }
 
         foreach (['process', 'why'] as $list) {
@@ -339,6 +395,7 @@ class SiteContentSchema
                         'headline' => $page['headline'],
                         'intro' => $page['intro'] ?? null,
                         'body' => $page['body'],
+                        'html' => SiteHtmlSanitizer::clean((string) ($page['html'] ?? '')),
                         'cta_label' => $page['cta_label'] ?? null,
                         'city' => $page['city'] ?? null,
                     ], fn ($value) => $value !== null && $value !== '');

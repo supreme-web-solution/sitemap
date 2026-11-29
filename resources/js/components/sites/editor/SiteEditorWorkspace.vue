@@ -68,6 +68,8 @@ export type SiteEditorAiContext = {
     design_target: string | null;
     preview_edits: PreviewEdit[];
     label: string | null;
+    /** The page shown in the preview; an empty string is the home page. */
+    page: string | null;
 };
 
 const canvas = ref<InstanceType<typeof EditorCanvas> | null>(null);
@@ -76,6 +78,7 @@ const mode = ref<'edit' | 'preview'>('edit');
 const tab = ref<Tab>('selection');
 const selection = ref<EditorSelection>({ kind: 'none' });
 const frameSections = ref<FrameSection[]>([]);
+const previewPage = ref<string | null>(null);
 const inViewSection = ref<string | null>(null);
 const media = ref<SiteMedia>({ ...props.site.media });
 const canUndoMedia = ref(false);
@@ -173,11 +176,17 @@ watch(tab, (value) => {
     }
 });
 
+/** The CSS selector that finds a section on the page. */
+const sectionSelector = (key: string): string =>
+    key.startsWith('custom:') ? `#custom-${key.slice('custom:'.length)}` : `#${key}, .${key}-block`;
+
 const aiDesignContext = computed((): SiteEditorAiContext => {
     const current = selection.value;
+    const page = previewPage.value;
 
     if (current.kind === 'design') {
         return {
+            page,
             design_target: current.region,
             label: current.label,
             preview_edits: [
@@ -194,19 +203,20 @@ const aiDesignContext = computed((): SiteEditorAiContext => {
 
     if (current.kind === 'section') {
         return {
+            page,
             design_target: current.key,
             label: current.label,
             preview_edits: [
                 {
                     region: current.key,
-                    selector: `#${current.key}, .${current.key}-block`,
+                    selector: sectionSelector(current.key),
                     tag: 'section',
                 },
             ],
         };
     }
 
-    return { design_target: null, preview_edits: [], label: null };
+    return { page, design_target: null, preview_edits: [], label: null };
 });
 
 provide('siteEditorAiContext', aiDesignContext);
@@ -248,6 +258,7 @@ const sectionAction = (action: 'up' | 'down' | 'hide', key: string) => {
 const onFrameMessage = (message: FrameMessage) => {
     switch (message.type) {
         case 'ready':
+            previewPage.value = message.page;
             frameSections.value = message.sections;
             inViewSection.value = message.sections[0]?.key ?? null;
 
@@ -292,7 +303,7 @@ const onFrameMessage = (message: FrameMessage) => {
                     preview_edits: [
                         {
                             region: message.key,
-                            selector: `#${message.key}, .${message.key}-block`,
+                            selector: sectionSelector(message.key),
                             tag: 'section',
                         },
                     ],
@@ -318,6 +329,15 @@ const onFrameMessage = (message: FrameMessage) => {
             }
 
             break;
+    }
+};
+
+/** Animations stay still while editing, so show them in preview mode, from the top. */
+const playAnimations = () => {
+    if (mode.value === 'preview') {
+        canvas.value?.reload();
+    } else {
+        mode.value = 'preview';
     }
 };
 
@@ -548,7 +568,7 @@ defineExpose({
                         :site-id="site.id"
                         :ai-available="aiAvailable"
                         :ai-busy="aiBusy"
-                        :section-style-choices="designChoices.sectionStyle"
+                        :choices="designChoices"
                         :section-variant-choices="sectionVariantChoices"
                         :can-move-up="canMoveUp"
                         :can-move-down="canMoveDown"
@@ -575,6 +595,7 @@ defineExpose({
                         :pulling-brand="pullingBrand"
                         @commit="commit"
                         @pull-brand="$emit('pull-brand')"
+                        @play-animations="playAnimations"
                     />
                     <InspectorStructure
                         v-show="tab === 'structure'"

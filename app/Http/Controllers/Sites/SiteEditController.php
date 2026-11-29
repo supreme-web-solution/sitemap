@@ -6,12 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Sites\SiteEditRequest;
 use App\Models\Site;
 use App\Models\Team;
-use App\Services\SiteBuilder\SiteContentSchema;
 use App\Services\SiteBuilder\SiteEditApplier;
 use App\Services\SiteBuilder\SiteQualityChecker;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
 class SiteEditController extends Controller
 {
@@ -37,16 +35,11 @@ class SiteEditController extends Controller
 
             $before = SiteEditApplier::document($locked);
             $document = $applier->apply($before, $request->validated('ops'));
-            $validator = Validator::make($document, SiteContentSchema::rules());
-            SiteContentSchema::addCustomPageHooks($validator);
-            $validated = $validator->validate();
+            $stored = SiteEditApplier::store($document, $before);
 
             if ($document != $before) {
                 $locked->snapshotForEditSession($request->user()->id, $this->editLabel($request->validated('ops')));
-                $locked->update([
-                    'template' => $validated['template'],
-                    'content' => SiteContentSchema::toContent($validated),
-                ]);
+                $locked->update($stored);
             }
 
             return $locked;

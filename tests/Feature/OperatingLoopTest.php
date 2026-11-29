@@ -135,7 +135,7 @@ test('brand pull is not found for another team lead', function () {
 });
 
 test('improving a section applies a synchronous site edit', function () {
-    config(['sites.use_edit_executor' => false]);
+    config(['sites.ai_editor' => false, 'sites.use_edit_executor' => false]);
     SiteEditTurnAgent::fake(fn () => new ToolCall(
         'tool_edit_turn',
         'SubmitSiteEditTurn',
@@ -168,7 +168,7 @@ test('improving a section applies a synchronous site edit', function () {
 });
 
 test('fix with ai applies a synchronous site edit', function () {
-    config(['sites.use_edit_executor' => false]);
+    config(['sites.ai_editor' => false, 'sites.use_edit_executor' => false]);
     SiteEditTurnAgent::fake(fn () => new ToolCall(
         'tool_edit_turn',
         'SubmitSiteEditTurn',

@@ -35,6 +35,20 @@ class AiAvailability
         return 'claude-haiku-4-5';
     }
 
+    /**
+     * The model that edits websites from the editor chat.
+     */
+    public static function anthropicEditorModel(): string
+    {
+        $model = config('services.anthropic.editor_model');
+
+        if (is_string($model) && $model !== '') {
+            return $model;
+        }
+
+        return 'claude-opus-5-5';
+    }
+
     public static function openaiConfigured(): bool
     {
         return filled(config('services.openai.key'))

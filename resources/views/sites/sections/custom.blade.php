@@ -1,7 +1,11 @@
 @php
     $block = $content['custom_sections'][$customId] ?? null;
 @endphp
-@if (is_array($block))
+@if (is_array($block) && filled($block['html'] ?? null))
+    <section id="custom-{{ $customId }}" class="block custom-section custom-section--layout">
+        <div class="container">{!! $layoutHtml($block['html']) !!}</div>
+    </section>
+@elseif (is_array($block))
     <section id="custom-{{ $customId }}" class="block custom-section">
         <div class="container">
             <span class="section-label"{!! $e->text('custom_sections.'.$customId.'.label', 'Section label', 40) !!}>{{ $block['label'] ?? 'Custom section' }}</span>

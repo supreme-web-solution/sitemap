@@ -92,7 +92,8 @@ function fakeSitePlanToolCallForEdit(array $overrides = []): ToolCall
 }
 
 beforeEach(function () {
-    config(['sites.use_edit_executor' => false]);
+    // These cover the older planner; the AI editor has its own tests in SiteStudioEditorTest.
+    config(['sites.ai_editor' => false, 'sites.use_edit_executor' => false]);
 
     SiteEditTurnAgent::fake(fn () => fakeSiteEditTurnApply());
 

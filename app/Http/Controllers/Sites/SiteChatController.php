@@ -11,14 +11,17 @@ use App\Models\Site;
 use App\Models\SiteChatMessage;
 use App\Models\Team;
 use App\Services\Billing\UsageMeter;
+use App\Services\SiteBuilder\CustomHomeSection;
 use App\Services\SiteBuilder\SectionVariants;
 use App\Services\SiteBuilder\SiteChatAttachment;
 use App\Services\SiteBuilder\SiteEditApplier;
 use App\Services\SiteBuilder\SiteEditLog;
+use App\Services\SiteBuilder\SiteEditProgress;
 use App\Services\SiteBuilder\SitePendingChatEdit;
 use App\Services\SiteBuilder\SiteQualityChecker;
 use App\Services\SiteBuilder\SiteSectionCss;
 use App\Support\Queues;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -37,19 +40,20 @@ class SiteChatController extends Controller
         $usage->ensureFeature($currentTeam, PlanFeature::AiEditing);
 
         $data = $request->validate([
-            'body' => ['nullable', 'string', 'max:1000'],
+            'body' => ['nullable', 'string', 'max:4000'],
             'section' => ['nullable', 'string', Rule::enum(SiteSection::class)],
             'redesign' => ['sometimes', 'boolean'],
             'fix' => ['nullable', 'string', 'max:40'],
-            'design_target' => ['nullable', 'string', Rule::in(SiteSectionCss::keys())],
+            'design_target' => ['nullable', 'string', $this->sectionKeyRule()],
+            'page_path' => ['nullable', 'string', 'max:255'],
             'preview_edits' => ['sometimes', 'array', 'max:5'],
-            'preview_edits.*.region' => ['required', 'string', Rule::in(SiteSectionCss::keys())],
+            'preview_edits.*.region' => ['required', 'string', $this->sectionKeyRule()],
             'preview_edits.*.selector' => ['required', 'string', 'max:220'],
             'preview_edits.*.tag' => ['required', 'string', 'max:40'],
             'preview_edits.*.text' => ['nullable', 'string', 'max:500'],
             'preview_edits.*.href' => ['nullable', 'string', 'max:500'],
             'preview_edits.*.action' => ['nullable', 'string', 'max:40'],
-            'field' => ['nullable', 'string', 'max:80', function (string $attribute, mixed $value, \Closure $fail): void {
+            'field' => ['nullable', 'string', 'max:80', function (string $attribute, mixed $value, Closure $fail): void {
                 if (! SiteEditApplier::isEditablePath((string) $value)) {
                     $fail(__('That part of the website cannot be improved.'));
                 }
@@ -131,6 +135,7 @@ class SiteChatController extends Controller
             $previewEdits,
             consumedUsage: true,
             forceApply: filled($data['fix'] ?? null),
+            pagePath: $request->has('page_path') ? trim((string) ($data['page_path'] ?? ''), '/') : null,
         );
     }
 
@@ -207,6 +212,7 @@ class SiteChatController extends Controller
         array $previewEdits,
         bool $consumedUsage,
         bool $forceApply = false,
+        ?string $pagePath = null,
     ): RedirectResponse {
         $assistant = $site->chatMessages()->create([
             'user_id' => auth()->id(),
@@ -225,7 +231,7 @@ class SiteChatController extends Controller
             'force_apply' => $forceApply,
         ]);
 
-        ApplySiteEdit::dispatch($assistant, $designTarget, $previewEdits, $forceApply);
+        ApplySiteEdit::dispatch($assistant, $designTarget, $previewEdits, $forceApply, $pagePath);
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -259,6 +265,18 @@ class SiteChatController extends Controller
         ]);
 
         return back();
+    }
+
+    /**
+     * A part of the website that can be pointed at: a built-in section or one the user added.
+     */
+    protected function sectionKeyRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if (! in_array($value, SiteSectionCss::keys(), true) && ! CustomHomeSection::isKey((string) $value)) {
+                $fail(__('That part of the website cannot be selected.'));
+            }
+        };
     }
 
     /**

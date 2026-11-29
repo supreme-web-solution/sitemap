@@ -105,6 +105,16 @@ class SiteRenderer
         $layoutClass = trim($layoutVariant->bodyClass().' '.SectionVariants::bodyClasses($variants));
 
         $services = $this->pages->services($content);
+        $sections = $this->visibleSections($content, $photos, $hours, $mapEmbedUrl, $reviews->count(), count(SiteProofPoints::areas($lead)), $editing);
+        $rhythm = $page['type'] === 'home'
+            ? SiteDividers::rhythm($content, array_values(array_diff($sections, [SiteSection::Contact->value])))
+            : [];
+
+        $phoneHref = $lead->phone ? 'tel:'.preg_replace('/[^\d+]/', '', $lead->phone) : null;
+        $layoutHtml = fn (string $html): string => SiteHtmlSanitizer::render($html, $urls, $phoneHref, $photos, $services, $content);
+        $pageBlock = in_array($page['type'], SiteContentSchema::PAGE_BLOCKS, true)
+            ? ($content['page_blocks'][$page['type']] ?? null)
+            : null;
 
         return view('sites.pages.'.$page['type'], [
             'site' => $renderSite,
@@ -119,7 +129,7 @@ class SiteRenderer
             'nav' => $this->navigation($renderSite, $urls, $content),
             'services' => $services,
             'posts' => $page['type'] === 'blog' ? $this->pages->posts($site) : collect(),
-            'sections' => $this->visibleSections($content, $photos, $hours, $mapEmbedUrl, $reviews->count(), count(SiteProofPoints::areas($lead)), $editing),
+            'sections' => $sections,
             'reviews' => $reviews,
             'reviewsStyle' => $reviewsStyle->value,
             'reviewsUrl' => $lead->reviewsUrl(),
@@ -135,10 +145,22 @@ class SiteRenderer
             'contactFormAction' => $asPreview ? route('sites.preview.contact', $site) : $urls->to('contact'),
             'contactFormUsesCsrf' => $asPreview,
             'editing' => $editor,
-            'e' => new SiteEditing($content, $editor),
+            'e' => new SiteEditing($content, $editor, $rhythm),
+            'dividerShape' => SiteDividers::clean($content['dividers'] ?? null)['shape'] ?? null,
+            'dividerCss' => SiteDividers::css($content),
+            'motionAttributes' => SiteMotion::bodyAttributes($content),
+            'usesMotion' => SiteMotion::used($content),
+            'logoClasses' => SiteLogo::bodyClasses($content),
+            'logoCss' => SiteLogo::css($content),
+            'showHeaderName' => SiteLogo::showsName($content, 'header'),
+            'showFooterName' => SiteLogo::showsName($content, 'footer'),
             'designCss' => SiteDesign::css($content),
             'sectionCss' => SiteSectionCss::stylesheet($content),
             'designFontsUrl' => SiteDesign::fontsUrl($content),
+            'customCss' => SiteCustomCss::stylesheet($content),
+            'customFontsUrl' => SiteCustomCss::fontsUrl($content),
+            'layoutHtml' => $layoutHtml,
+            'pageBlock' => is_string($pageBlock) ? $layoutHtml($pageBlock) : null,
             'claimEmail' => $asPreview ? $site->team->owner()?->email : null,
             'proposalUrl' => $asPreview && ! $editor
                 ? $site->team->proposals()
@@ -167,7 +189,7 @@ class SiteRenderer
             ),
             'galleryPhotos' => $photos,
             'hours' => $hours,
-            'phoneHref' => $lead->phone ? 'tel:'.preg_replace('/[^\d+]/', '', $lead->phone) : null,
+            'phoneHref' => $phoneHref,
             'additionalPhones' => $lead->additional_phones ?? [],
             'socialLinks' => $lead->social_links ?? [],
             'mapEmbedUrl' => $mapEmbedUrl,

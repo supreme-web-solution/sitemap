@@ -15,8 +15,9 @@ class SiteEditing
 {
     /**
      * @param  array<string, mixed>  $content
+     * @param  array<string, string>  $rhythm  background styles the site's colour pattern gives each section
      */
-    public function __construct(protected array $content, public readonly bool $enabled = false) {}
+    public function __construct(protected array $content, public readonly bool $enabled = false, protected array $rhythm = []) {}
 
     /**
      * Get a heading or label, using the agency's wording when they changed it.
@@ -82,15 +83,28 @@ class SiteEditing
     }
 
     /**
-     * Attributes for the wrapper around a home page section: its background style and editor handle.
+     * Attributes for the wrapper around a section: its background style, divider, animation
+     * and editor handle.
      */
     public function section(string $key, string $label): HtmlString
     {
         $attributes = [];
-        $style = $this->content['section_styles'][$key] ?? null;
+        $style = $this->content['section_styles'][$key] ?? $this->rhythm[$key] ?? null;
 
         if (is_string($style) && in_array($style, SiteDesign::SECTION_STYLES, true)) {
             $attributes[] = 'data-sec-style="'.e($style).'"';
+        }
+
+        $divider = SiteDividers::cleanSections($this->content['section_dividers'] ?? null)[$key] ?? null;
+
+        if ($divider !== null) {
+            $attributes[] = 'data-divider="'.e($divider).'"';
+        }
+
+        $motion = SiteMotion::cleanSections($this->content['section_motion'] ?? null)[$key] ?? null;
+
+        if ($motion !== null) {
+            $attributes[] = 'data-motion="'.e($motion).'"';
         }
 
         if ($this->enabled) {

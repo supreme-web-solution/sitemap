@@ -246,7 +246,7 @@
 
     .cta-v-split .cta-band {
         text-align: left; padding: 0;
-        background: color-mix(in srgb, var(--accent) 12%, transparent);
+        background: color-mix(in srgb, var(--accent) 12%, var(--bg, var(--cream, #fff)));
         color: inherit;
     }
     .cta-v-split .cta-band .container {
@@ -276,7 +276,7 @@
     .cta-v-minimal .cta-band p { margin-bottom: 1.25rem; font-size: .98rem; }
 
     .cta-v-outline .cta-band {
-        background: transparent; color: inherit;
+        background: var(--bg, var(--cream, #fff)); color: inherit;
         border-block: 1px solid color-mix(in srgb, currentColor 14%, transparent);
     }
     .cta-v-outline .cta-band .btn { background: var(--accent); color: var(--on-accent); }

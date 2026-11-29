@@ -24,7 +24,7 @@ class GenerateLeadSite implements ShouldBeUnique, ShouldQueue
      *
      * AI copy often needs ~90s across retries, then saving and brand images.
      * Must stay below the AI Horizon supervisor timeout (300) and Redis
-     * retry_after (360).
+     * retry_after (660).
      */
     public int $timeout = 240;
 
