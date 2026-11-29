@@ -206,6 +206,14 @@ class Site extends Model
     }
 
     /**
+     * Whether the public preview link has expired. It works until the end of its expiry day.
+     */
+    public function previewHasExpired(): bool
+    {
+        return $this->preview_expires_at?->copy()->endOfDay()->isPast() ?? false;
+    }
+
+    /**
      * Get the verified domain visitors are sent to. Other domains redirect to it.
      */
     public function primaryDomain(): ?SiteDomain

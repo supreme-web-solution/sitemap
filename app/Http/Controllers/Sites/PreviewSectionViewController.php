@@ -26,9 +26,7 @@ class PreviewSectionViewController extends Controller
         abort_if($request->boolean('internal'), 204);
         abort_unless(in_array($section, self::KEYS, true), 404);
 
-        if ($site->preview_expires_at?->isPast()) {
-            abort(410);
-        }
+        abort_if($site->previewHasExpired(), 410);
 
         DB::transaction(function () use ($site, $section) {
             $locked = Site::query()->whereKey($site->id)->lockForUpdate()->first();

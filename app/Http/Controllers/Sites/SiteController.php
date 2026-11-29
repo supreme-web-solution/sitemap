@@ -161,6 +161,7 @@ class SiteController extends Controller
                 'updatedAt' => $site->updated_at?->toISOString(),
                 'generationStatus' => $site->lead->site_generation_status->value,
                 'previewExpiresAt' => $site->preview_expires_at?->toDateString(),
+                'previewExpired' => $site->previewHasExpired(),
                 'hasPreviewPassword' => filled($site->preview_password),
                 'sectionViews' => collect(PreviewSectionViewController::labels())->map(fn (string $label, string $key) => [
                     'key' => $key,

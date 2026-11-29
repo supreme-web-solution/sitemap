@@ -590,6 +590,7 @@ export type EditableSite = {
     updatedAt: string | null;
     generationStatus: SiteGenerationStatus;
     previewExpiresAt: string | null;
+    previewExpired: boolean;
     hasPreviewPassword: boolean;
     sectionViews: { key: string; label: string; views: number }[];
     transferredAt: string | null;

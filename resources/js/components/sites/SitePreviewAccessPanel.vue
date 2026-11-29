@@ -32,6 +32,15 @@ const submit = () =>
         <p class="mt-1 text-sm text-muted-foreground">
             Optional expiry and password for the public preview link.
         </p>
+        <p
+            v-if="site.previewExpired"
+            role="alert"
+            class="mt-3 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+            data-test="preview-expired"
+        >
+            This preview link has expired, so visitors cannot open it. Clear the date or pick a
+            later one, then save.
+        </p>
         <ul
             v-if="site.sectionViews?.length"
             class="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground"
@@ -47,6 +56,9 @@ const submit = () =>
             <div class="grid gap-2">
                 <Label for="preview-expires">Expires on</Label>
                 <Input id="preview-expires" v-model="form.preview_expires_at" type="date" />
+                <p class="text-xs text-muted-foreground">
+                    Leave empty to keep the link open. Otherwise it works until the end of this day.
+                </p>
             </div>
             <div class="grid gap-2">
                 <Label for="preview-password">

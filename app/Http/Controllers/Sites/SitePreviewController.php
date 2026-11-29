@@ -24,8 +24,8 @@ class SitePreviewController extends Controller
         $editor = $isMember && $request->boolean('editor');
         $internal = $isMember && ($editor || $request->boolean('internal'));
 
-        if (! $internal && $site->preview_expires_at?->isPast()) {
-            abort(410, 'This preview has expired.');
+        if (! $internal && $site->previewHasExpired()) {
+            return response()->view('previews.expired', status: 410);
         }
 
         if (! $internal && filled($site->preview_password) && ! $request->session()->get(PreviewUnlockController::sessionKey($site))) {

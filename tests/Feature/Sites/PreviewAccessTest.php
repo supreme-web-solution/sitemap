@@ -17,6 +17,19 @@ use Illuminate\Support\Facades\Notification;
 test('an expired preview is gone', function () {
     $site = Site::factory()->create(['preview_expires_at' => now()->subDay()]);
 
+    $this->get(route('sites.preview', $site->slug))
+        ->assertStatus(410)
+        ->assertSee('This preview has expired');
+});
+
+test('a preview stays open through its expiry day', function () {
+    $this->freezeTime();
+    $site = Site::factory()->create(['preview_expires_at' => today()]);
+
+    $this->get(route('sites.preview', $site->slug))->assertOk();
+
+    $this->travelTo(today()->addDay());
+
     $this->get(route('sites.preview', $site->slug))->assertStatus(410);
 });
 
