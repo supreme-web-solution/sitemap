@@ -301,6 +301,8 @@ Route::prefix('{current_team}')
                 Route::get('numbers/search', [AiCallingNumberController::class, 'search'])->middleware('throttle:30,1')->name('numbers.search');
                 Route::post('numbers', [AiCallingNumberController::class, 'store'])->middleware('throttle:10,1')->name('numbers.store');
                 Route::post('numbers/buy', [AiCallingNumberController::class, 'buy'])->middleware('throttle:5,1')->name('numbers.buy');
+                Route::post('numbers/verify', [AiCallingNumberController::class, 'verify'])->middleware('throttle:5,1')->name('numbers.verify');
+                Route::delete('numbers/orders/{order}', [AiCallingNumberController::class, 'cancelOrder'])->whereNumber('order')->name('numbers.orders.destroy');
             });
 
         Route::get('leads', [LeadController::class, 'index'])->name('leads.index');

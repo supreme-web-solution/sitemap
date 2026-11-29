@@ -3,24 +3,49 @@
 namespace App\Http\Controllers\AiCalling;
 
 use App\Models\Team;
+use App\Models\VoiceNumberOrder;
 use App\Services\Voice\NumberSetupException;
+use App\Services\Voice\RecentPurchaseException;
+use App\Services\Voice\VoiceNumberOrderService;
 use App\Services\Voice\VoiceNumberService;
+use App\Services\Voice\ZernioVoiceClient;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 /** Choosing a calling number, including getting a brand-new one from the app. */
 class NumberController extends AiCallingController
 {
-    public function __construct(private readonly VoiceNumberService $numbers) {}
+    public function __construct(
+        private readonly VoiceNumberService $numbers,
+        private readonly VoiceNumberOrderService $orders,
+        private readonly ZernioVoiceClient $zernio,
+    ) {}
 
     /** Numbers this workspace can pick (JSON, loaded when the picker opens). */
     public function free(Team $currentTeam): JsonResponse
     {
-        $canBuy = (bool) config('ai_calling.numbers.allow_purchase') && $this->canManage($currentTeam);
-        $options = ['can_buy' => $canBuy, 'monthly_fee' => (float) config('ai_calling.numbers.monthly_fee_credits')];
+        $canManage = $this->canManage($currentTeam);
+        $canBuy = (bool) config('ai_calling.numbers.allow_purchase') && $canManage;
+
+        // An approved number is connected as soon as someone looks, not only on the schedule.
+        $arrived = cache()->add("ai_calling.number_orders.{$currentTeam->id}", true, 30)
+            ? rescue(fn () => $this->orders->sync($currentTeam->id), 0)
+            : 0;
+
+        $options = [
+            'can_buy' => $canBuy,
+            'monthly_fee' => (float) config('ai_calling.numbers.monthly_fee_credits'),
+            'rules' => $canBuy ? (object) rescue(fn () => $this->zernio->numberRules(), []) : (object) [],
+            // The verification page holds personal documents, so only managers get its link.
+            'orders' => $canManage ? $this->orderList($currentTeam) : [],
+            'arrived' => $arrived,
+            'support_email' => config('ai_calling.billing.support_email'),
+        ];
 
         try {
             return response()->json(['numbers' => $this->numbers->freeNumbers($currentTeam->id)] + $options);
@@ -57,15 +82,89 @@ class NumberController extends AiCallingController
     public function buy(Request $request, Team $currentTeam): RedirectResponse
     {
         abort_unless($this->canManage($currentTeam), 403);
-        $data = $request->validate(['e164' => ['required', 'regex:/^\+[1-9]\d{6,14}$/'], 'country' => ['required', 'alpha', 'size:2'], 'label' => ['nullable', 'string', 'max:120']]);
+        $data = $request->validate(['e164' => ['required', 'regex:/^\+[1-9]\d{6,14}$/'], 'country' => ['required', 'alpha', 'size:2'], 'label' => ['nullable', 'string', 'max:120'], 'another' => ['boolean']]);
 
-        return $this->setUp($currentTeam, $data['e164'], fn () => $this->numbers->buyAndConnect($currentTeam->id, $data['e164'], $data['country'], $data['label'] ?? null), 'Your new number is ready for calls.');
+        return $this->setUp($currentTeam, $data['e164'], fn () => $this->numbers->buyAndConnect($currentTeam->id, $data['e164'], $data['country'], $data['label'] ?? null, $request->boolean('another')), 'Your new number is ready for calls.');
+    }
+
+    /** Send the customer to the identity check for a number in a country that requires one. */
+    public function verify(Request $request, Team $currentTeam): Response
+    {
+        abort_unless($this->canManage($currentTeam), 403);
+        $data = $request->validate(['country' => ['required', 'alpha', 'size:2'], 'number_type' => ['required', 'in:local,national,mobile']]);
+
+        try {
+            $order = $this->orders->start(
+                $currentTeam->id,
+                $request->user()?->id,
+                $data['country'],
+                $data['number_type'],
+                route('ai-calling.index', ['current_team' => $currentTeam->slug]),
+            );
+        } catch (NumberSetupException $e) {
+            $this->toast($e->getMessage(), 'error');
+
+            return back();
+        } catch (Throwable $e) {
+            report($e);
+            $this->audit($currentTeam, 'number_check_failed', 'Could not start an identity check', 'phone_number', null, ['error' => mb_substr($e->getMessage(), 0, 300)], 'error');
+            $this->toast('We could not start the identity check right now. Please try again, or contact support.', 'error');
+
+            return back();
+        }
+
+        $this->audit($currentTeam, 'number_check_started', "Identity check opened for a {$order->country} number", 'voice_number_order', $order->id);
+
+        return Inertia::location($order->verification_url);
+    }
+
+    public function cancelOrder(Team $currentTeam, int $order): RedirectResponse
+    {
+        abort_unless($this->canManage($currentTeam), 403);
+        $record = VoiceNumberOrder::query()->where('team_id', $currentTeam->id)->findOrFail($order);
+
+        try {
+            $this->orders->cancel($record);
+        } catch (NumberSetupException $e) {
+            $this->toast($e->getMessage(), 'error');
+
+            return back();
+        }
+
+        $this->toast('Removed.');
+
+        return back();
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function orderList(Team $team): array
+    {
+        return array_values(VoiceNumberOrder::query()
+            ->where('team_id', $team->id)
+            ->whereNotIn('status', [VoiceNumberOrder::READY, VoiceNumberOrder::CANCELLED])
+            ->latest('id')
+            ->limit(10)
+            ->get()
+            ->map(fn (VoiceNumberOrder $order) => [
+                'id' => $order->id,
+                'country' => $order->country,
+                'number_type' => $order->number_type,
+                'status' => $order->status,
+                'e164' => $order->e164,
+                'note' => $order->note,
+                'continue_url' => $order->status === VoiceNumberOrder::AWAITING_DOCUMENTS && $order->expires_at?->isFuture() ? $order->verification_url : null,
+                'id_check_url' => in_array($order->status, [VoiceNumberOrder::IN_REVIEW, VoiceNumberOrder::ACTION_NEEDED], true) ? $order->id_check_url : null,
+            ])
+            ->all());
     }
 
     private function setUp(Team $team, string $e164, Closure $action, string $success): RedirectResponse
     {
         try {
             $action();
+        } catch (RecentPurchaseException $e) {
+            // The picker asks "get this one too?" and sends it again.
+            return back()->withErrors(['another_number' => $e->getMessage()]);
         } catch (NumberSetupException $e) {
             $this->audit($team, 'number_connect_failed', "Setting up {$e164} failed", 'phone_number', null, ['error' => $e->getMessage()], 'warning');
             $this->toast($e->getMessage(), 'error');

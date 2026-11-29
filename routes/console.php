@@ -27,6 +27,7 @@ Schedule::job(RefreshCloudflareHostnameStatuses::class)
 
 Schedule::command('voice:dispatch-due')->everyMinute()->withoutOverlapping(5)->runInBackground()->description('Queue AI calls that are due');
 Schedule::command('voice:sync-calls')->everyMinute()->withoutOverlapping(5)->runInBackground()->description('Fetch AI call results');
+Schedule::command('voice:sync-number-orders')->everyFiveMinutes()->withoutOverlapping(5)->runInBackground()->description('Connect approved calling numbers');
 Schedule::command('voice:charge-number-fees')->dailyAt('03:30')->withoutOverlapping()->description('Charge monthly calling number fees');
 
 Schedule::call(function () {

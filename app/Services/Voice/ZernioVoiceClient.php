@@ -4,6 +4,7 @@ namespace App\Services\Voice;
 
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -121,7 +122,7 @@ class ZernioVoiceClient
      * profile, or when this app already has it on record.
      *
      * @param  list<string>  $recordedIds  carrier IDs this app has on record
-     * @return list<array{id: string, e164: string, country: string}>
+     * @return list<array{id: string, e164: string, country: string, intent: string}>
      */
     public function listNumbers(array $recordedIds = []): array
     {
@@ -138,8 +139,116 @@ class ZernioVoiceClient
             $ours = ($profileId !== null && $owner === $profileId) || in_array((string) ($n['_id'] ?? ''), $recordedIds, true);
 
             if ($ours && ($n['status'] ?? '') === 'active' && filled($n['_id'] ?? null) && filled($n['phoneNumber'] ?? null)) {
-                $out[] = ['id' => (string) $n['_id'], 'e164' => (string) $n['phoneNumber'], 'country' => (string) ($n['country'] ?? '')];
+                $out[] = [
+                    'id' => (string) $n['_id'], 'e164' => (string) $n['phoneNumber'], 'country' => (string) ($n['country'] ?? ''),
+                    'intent' => (string) ($n['purchaseIntentId'] ?? ''),
+                ];
             }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Calling number types sold per country, and whether each asks for identity documents
+     * first. Local numbers come first: businesses pick those up most. The list is public.
+     *
+     * @return array<string, array<string, bool>> country => [type => needs documents]
+     */
+    public function numberRules(): array
+    {
+        if (is_array($cached = Cache::get('ai_calling.number_rules'))) {
+            return $cached;
+        }
+
+        $res = $this->check($this->http()->timeout(15)->get('/v1/phone-numbers/countries'), 'list countries');
+        $rules = [];
+        foreach ((array) ($res['countries'] ?? []) as $country) {
+            $types = collect((array) ($country['types'] ?? []))
+                // "request" types are sourced to order over weeks; toll-free numbers are for being called.
+                ->filter(fn ($t) => ($t['fulfilment'] ?? 'instant') === 'instant' && ($t['callsAvailable'] ?? true))
+                ->keyBy('numberType');
+
+            foreach (['local', 'national', 'mobile'] as $type) {
+                if ($types->has($type)) {
+                    $rules[(string) $country['code']][$type] = (bool) ($types[$type]['needsKyc'] ?? false);
+                }
+            }
+        }
+
+        if ($rules !== []) {
+            Cache::put('ai_calling.number_rules', $rules, now()->addHours(6));
+        }
+
+        return $rules;
+    }
+
+    /** True when every number sold in this country asks for identity documents first. */
+    public function needsDocuments(string $country): bool
+    {
+        $types = $this->numberRules()[strtoupper($country)] ?? [];
+
+        return $types !== [] && ! in_array(false, $types, true);
+    }
+
+    /**
+     * A single-use page, valid for 7 days, where the customer sends the documents the
+     * carrier asks for. The number is ordered once they submit and billed once it is active.
+     *
+     * @return array{url: string, expires_at: ?Carbon}
+     */
+    public function createVerificationLink(string $country, string $type, string $intentId, string $returnUrl): array
+    {
+        // The page can only show a logo it is able to fetch.
+        $logo = asset('apple-touch-icon.png');
+
+        $res = $this->check($this->http()->post('/v1/phone-numbers/kyc/share', [
+            'profileId' => $this->ensureProfileId(),
+            'country' => strtoupper($country),
+            'numberType' => $type,
+            'purchaseIntentId' => $intentId,
+            'redirect_url' => $returnUrl,
+            'branding' => ['companyName' => mb_substr((string) config('app.name'), 0, 60)]
+                + (str_starts_with($logo, 'https://') ? ['logoUrl' => $logo] : []),
+        ]), 'create verification page');
+
+        $url = (string) ($res['url'] ?? '');
+        if (! str_starts_with($url, 'https://')) {
+            throw new RuntimeException('Zernio returned no verification page');
+        }
+
+        return ['url' => $url, 'expires_at' => filled($res['expiresAt'] ?? null) ? Carbon::parse((string) $res['expiresAt']) : null];
+    }
+
+    /**
+     * Where each ordered number stands, keyed by the intent id it was ordered with.
+     *
+     * @return array<string, array{id: string, e164: ?string, status: string, id_check_url: ?string, action_needed: bool, comment: ?string, decline_reason: ?string}>
+     */
+    public function numbersByIntent(): array
+    {
+        $res = $this->check($this->http()->get('/v1/phone-numbers'), 'list numbers');
+        $text = fn (mixed $value): ?string => is_string($value) && $value !== '' ? $value : null;
+        $out = [];
+
+        foreach ((array) ($res['numbers'] ?? []) as $n) {
+            $intent = (string) ($n['purchaseIntentId'] ?? '');
+            // An order can show up twice (a refused try and its replacement): the live one counts.
+            if ($intent === '' || blank($n['_id'] ?? null) || (isset($out[$intent]) && ($n['status'] ?? '') !== 'active')) {
+                continue;
+            }
+
+            $number = (string) ($n['phoneNumber'] ?? '');
+            $check = $text($n['verifyUrl'] ?? null) ?? $text($n['onfidoVerificationUrl'] ?? null);
+            $out[$intent] = [
+                'id' => (string) $n['_id'],
+                'e164' => str_starts_with($number, '+') ? $number : null,
+                'status' => (string) ($n['status'] ?? ''),
+                'id_check_url' => $check !== null && str_starts_with($check, 'https://') ? $check : null,
+                'action_needed' => ($n['regulatoryInfoStatus'] ?? null) === 'action_required',
+                'comment' => $text($n['regulatoryReviewComment'] ?? null),
+                'decline_reason' => $text($n['regulatoryDeclineReason'] ?? null),
+            ];
         }
 
         return $out;
@@ -205,14 +314,19 @@ class ZernioVoiceClient
     /**
      * Buys one exact number (billed monthly to the platform account).
      *
+     * @param  bool  $another  someone confirmed they want it although a number was bought minutes ago
      * @return array{id: string, e164: string}|array{kyc_url: string}
      */
-    public function purchase(string $e164, string $country, string $intentId): array
+    public function purchase(string $e164, string $country, string $intentId, bool $another = false): array
     {
         $response = $this->http()->post('/v1/phone-numbers/purchase', [
             'profileId' => $this->ensureProfileId(),
             'phoneNumber' => $e164, 'country' => strtoupper($country), 'connectWhatsapp' => false, 'purchaseIntentId' => $intentId,
-        ]);
+        ] + ($another ? ['allowMultiple' => true] : []));
+
+        if ($response->status() === 409 && $response->json('code') === 'PURCHASE_VELOCITY') {
+            throw new RecentPurchaseException('A number was bought a few minutes ago. Confirm that you want this one too.');
+        }
         $res = $this->check($response, 'buy number');
 
         if (($res['status'] ?? '') === 'kyc_required') {

@@ -397,7 +397,7 @@ const statCards = [
             </section>
 
             <section
-                v-if="numbers.length || allDone"
+                v-if="numbers.length || setup.numbers > 0"
                 class="rounded-2xl border bg-card p-5 shadow-sm"
             >
                 <h2 class="mb-3 text-lg font-semibold">Your phone numbers</h2>
@@ -443,8 +443,9 @@ const statCards = [
                         </StatusPill>
                     </li>
                 </ul>
+                <!-- Until a number is ready the picker sits in the first setup step instead. -->
                 <div
-                    v-if="allDone && setup.ready && can_manage"
+                    v-if="setup.numbers > 0 && setup.ready && can_manage"
                     class="border-t pt-4"
                 >
                     <div class="mb-2 text-sm font-medium">
