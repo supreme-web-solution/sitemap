@@ -7,7 +7,6 @@ use App\Models\Lead;
 use App\Models\SiteConcept;
 use App\Models\SiteDesignTemplate;
 use App\Services\SiteBuilder\RuleBasedCopywriter;
-use App\Services\SiteBuilder\SectionVariants;
 use Illuminate\Bus\Batchable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -57,12 +56,8 @@ class GenerateSiteConcept implements ShouldBeUnique, ShouldQueue
             ? SiteDesignTemplate::query()->where('base_template', $template->value)->find($this->designTemplateId)
             : null;
 
-        if ($design !== null && in_array($design->accent_color, $template->palette(), true)) {
-            $content['accent'] = $design->accent_color;
-        }
-
         if ($design !== null) {
-            $content['variants'] = SectionVariants::withDefaults($design->variants);
+            $content = $design->applyTo($content);
         }
 
         SiteConcept::query()->updateOrCreate(

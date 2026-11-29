@@ -73,6 +73,7 @@ use App\Http\Controllers\Reports\ReportController;
 use App\Http\Controllers\ResellerController;
 use App\Http\Controllers\Sites\AssistantPublicController;
 use App\Http\Controllers\Sites\ConceptPreviewController;
+use App\Http\Controllers\Sites\DesignTemplatePreviewController;
 use App\Http\Controllers\Sites\DomainAllowedController;
 use App\Http\Controllers\Sites\LeadSiteController;
 use App\Http\Controllers\Sites\PreviewCommentController;
@@ -403,6 +404,10 @@ Route::prefix('{current_team}')
 
         Route::get('site-design-templates', [SiteDesignTemplateController::class, 'index'])
             ->name('site-design-templates.index');
+        Route::get('leads/{lead}/design-preview/{designTemplate}/{path?}', DesignTemplatePreviewController::class)
+            ->whereNumber('designTemplate')
+            ->where('path', '.*')
+            ->name('leads.design-preview');
         Route::post('leads/{lead}/site', [LeadSiteController::class, 'store'])
             ->middleware('throttle:site-generation')
             ->name('leads.site.store');

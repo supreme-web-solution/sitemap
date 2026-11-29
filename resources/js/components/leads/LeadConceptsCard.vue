@@ -2,20 +2,17 @@
 import { router, usePage } from '@inertiajs/vue3';
 import { Expand, ExternalLink, LoaderCircle, Sparkles } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import SitePreviewDialog from '@/components/sites/SitePreviewDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Dialog,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogScrollContent,
-    DialogTitle,
-} from '@/components/ui/dialog';
 import { choose, store } from '@/routes/leads/concepts';
 import type { LeadConcepts, SiteConceptOption } from '@/types';
 
-const props = defineProps<{ leadId: number; concepts: LeadConcepts; siteBuilding?: boolean }>();
+const props = defineProps<{
+    leadId: number;
+    concepts: LeadConcepts;
+    siteBuilding?: boolean;
+}>();
 
 const page = usePage();
 const teamSlug = computed(() => page.props.currentTeam?.slug ?? '');
@@ -107,7 +104,7 @@ const pick = (id: number) => {
                             </p>
                             <p
                                 v-if="item.layoutSummary"
-                                class="mt-0.5 truncate text-[11px] capitalize text-muted-foreground/80"
+                                class="mt-0.5 truncate text-[11px] text-muted-foreground/80 capitalize"
                                 :title="item.layoutSummary"
                             >
                                 {{ item.layoutSummary }}
@@ -125,7 +122,7 @@ const pick = (id: number) => {
                             <iframe
                                 :src="item.previewUrl"
                                 :title="`Preview ${item.label}`"
-                                class="pointer-events-none absolute left-0 top-0 h-[200%] w-[200%] origin-top-left scale-50 border-0 bg-white"
+                                class="pointer-events-none absolute top-0 left-0 h-[200%] w-[200%] origin-top-left scale-50 border-0 bg-white"
                                 loading="lazy"
                                 tabindex="-1"
                             />
@@ -136,7 +133,7 @@ const pick = (id: number) => {
                                 type="button"
                                 size="sm"
                                 variant="secondary"
-                                class="absolute bottom-3 right-3 shadow-md"
+                                class="absolute right-3 bottom-3 shadow-md"
                                 :disabled="isBuilding"
                                 @click="openPreview(item)"
                             >
@@ -187,10 +184,7 @@ const pick = (id: number) => {
                 </li>
             </ul>
 
-            <p
-                v-if="siteBuilding"
-                class="mt-3 text-sm text-muted-foreground"
-            >
+            <p v-if="siteBuilding" class="mt-3 text-sm text-muted-foreground">
                 Available after the website finishes building.
             </p>
             <Button
@@ -209,44 +203,18 @@ const pick = (id: number) => {
             </Button>
         </template>
 
-        <Dialog v-model:open="previewOpen">
-            <DialogScrollContent
-                v-if="previewItem"
-                class="flex max-h-[92vh] w-[min(96vw,56rem)] max-w-none flex-col gap-0 overflow-hidden p-0"
-                data-test="concept-preview-dialog"
-            >
-                <DialogHeader class="space-y-1 border-b px-4 py-3 text-left">
-                    <DialogTitle>{{ previewItem.label }}</DialogTitle>
-                    <DialogDescription class="line-clamp-2">
-                        {{ previewItem.headline }}
-                    </DialogDescription>
-                </DialogHeader>
-                <iframe
-                    :src="previewItem.previewUrl"
-                    :title="`Full preview ${previewItem.label}`"
-                    class="min-h-[min(72vh,720px)] w-full flex-1 border-0 bg-white"
-                />
-                <DialogFooter
-                    class="flex-wrap gap-2 border-t px-4 py-3 sm:justify-between"
-                >
-                    <Button variant="outline" as-child>
-                        <a
-                            :href="previewItem.previewUrl"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                        >
-                            <ExternalLink />
-                            Open in new tab
-                        </a>
-                    </Button>
-                    <Button
-                        :disabled="isBuilding"
-                        @click="pick(previewItem.id)"
-                    >
-                        Use this design
-                    </Button>
-                </DialogFooter>
-            </DialogScrollContent>
-        </Dialog>
+        <SitePreviewDialog
+            v-if="previewItem"
+            v-model:open="previewOpen"
+            :title="previewItem.label"
+            :description="previewItem.headline"
+            :preview-url="previewItem.previewUrl"
+        >
+            <template #action>
+                <Button :disabled="isBuilding" @click="pick(previewItem.id)">
+                    Use this design
+                </Button>
+            </template>
+        </SitePreviewDialog>
     </section>
 </template>

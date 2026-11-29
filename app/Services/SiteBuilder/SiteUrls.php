@@ -39,6 +39,14 @@ class SiteUrls
     }
 
     /**
+     * Links for a site served under any other path of this app, keeping the query on every link.
+     */
+    public static function mounted(string $base, string $query = '', string $locale = SiteLocales::DEFAULT, string $defaultLocale = SiteLocales::DEFAULT): static
+    {
+        return new static('', $base, $query, false, $locale, $defaultLocale);
+    }
+
+    /**
      * Links for a site served from the root of its own domain.
      */
     public static function root(string $origin = '', bool $trailingSlash = false, string $locale = SiteLocales::DEFAULT, string $defaultLocale = SiteLocales::DEFAULT): static

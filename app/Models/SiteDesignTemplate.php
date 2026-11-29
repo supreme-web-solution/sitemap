@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\SiteDesignStyle;
 use App\Enums\SiteLayoutVariant;
 use App\Enums\SiteTemplate;
+use App\Services\SiteBuilder\SectionVariants;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -67,6 +68,23 @@ class SiteDesignTemplate extends Model
     public function siteTemplate(): SiteTemplate
     {
         return $this->base_template;
+    }
+
+    /**
+     * Give drafted site content this design's accent colour and section layouts.
+     *
+     * @param  array<string, mixed>  $content
+     * @return array<string, mixed>
+     */
+    public function applyTo(array $content): array
+    {
+        if (in_array($this->accent_color, $this->base_template->palette(), true)) {
+            $content['accent'] = $this->accent_color;
+        }
+
+        $content['variants'] = SectionVariants::withDefaults($this->variants);
+
+        return $content;
     }
 
     /**
