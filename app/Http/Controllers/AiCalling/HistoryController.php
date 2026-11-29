@@ -26,6 +26,9 @@ class HistoryController extends AiCallingController
         }
 
         $sessions = VoiceCallSession::query()
+            // Transcripts are long and rarely read, so the list only asks whether there is one.
+            ->select(['id', 'idempotency_key', 'contact_id', 'agent_id', 'campaign_id', 'agent_version', 'to_number', 'status', 'outcome', 'duration_seconds', 'interest_score', 'summary', 'analysis', 'followups', 'recording_url', 'created_at'])
+            ->selectRaw("case when transcript is null or transcript = '' then 0 else 1 end as has_transcript")
             ->where('team_id', $currentTeam->id)
             ->when($outcome, fn ($q) => $q->where('outcome', $outcome))
             ->when($leadId, fn ($q) => $q->whereHas('contact', fn ($q) => $q->where('lead_id', $leadId)))
@@ -56,8 +59,8 @@ class HistoryController extends AiCallingController
                 'callback_time' => data_get($s->analysis, 'callback_time'),
                 'preview_sent' => isset($s->followups['preview_sent']),
                 'recording_url' => $s->recording_url,
-                // Long, and rarely read: fetched when the call is opened.
-                'has_transcript' => filled($s->transcript),
+                // Fetched when the call is opened.
+                'has_transcript' => (bool) $s->getAttribute('has_transcript'),
                 'created_at' => $s->created_at?->toIso8601String(),
             ]);
 

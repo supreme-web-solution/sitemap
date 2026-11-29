@@ -239,6 +239,6 @@ const fmt = (n: number) =>
                 </div>
             </li>
         </ul>
-        <PageLinks :links="ledger.links" />
+        <PageLinks :links="ledger.links" preserve-scroll />
     </div>
 </template>

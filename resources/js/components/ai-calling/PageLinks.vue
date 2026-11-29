@@ -3,6 +3,8 @@ import { Link } from '@inertiajs/vue3';
 
 defineProps<{
     links: { url: string | null; label: string; active: boolean }[];
+    /** For a list further down the page, so turning the page does not jump to the top. */
+    preserveScroll?: boolean;
 }>();
 </script>
 
@@ -17,6 +19,7 @@ defineProps<{
             <Link
                 v-if="l.url"
                 :href="l.url"
+                :preserve-scroll="preserveScroll"
                 :aria-current="l.active ? 'page' : undefined"
                 class="min-w-9 rounded-lg border px-3 py-1.5 text-center text-sm font-medium transition"
                 :class="
