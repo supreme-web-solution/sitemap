@@ -119,6 +119,10 @@ const icons: Record<LeadActivityType, { icon: Component; tone: string }> = {
         icon: Video,
         tone: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
     },
+    ai_call: {
+        icon: PhoneCall,
+        tone: 'bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300',
+    },
 };
 
 const form = useForm({ note: '' });

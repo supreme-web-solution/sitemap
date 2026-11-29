@@ -6,6 +6,7 @@ use App\Enums\LeadStatus;
 use App\Enums\MailConnectionProvider;
 use App\Enums\MailConnectionStatus;
 use App\Jobs\SyncTeamMailbox;
+use App\Mail\OutreachEmail;
 use App\Models\EmailThread;
 use App\Models\FollowUpSequence;
 use App\Models\Lead;
@@ -257,4 +258,13 @@ test('outbound outreach registers a thread for reply matching', function () {
     ])->assertRedirect();
 
     expect(EmailThread::query()->where('lead_id', $lead->id)->exists())->toBeTrue();
+});
+
+test('an outreach email with its reply tracking id can really be built and sent', function () {
+    $messageId = app(OutboundThreadRecorder::class)->generateMessageId();
+
+    $sent = Mail::mailer('array')->to('owner@example.test')
+        ->send(new OutreachEmail('Your preview', 'Hello', 'Studio', 'studio@example.test', $messageId));
+
+    expect($sent->getOriginalMessage()->getHeaders()->get('Message-ID')->getBodyAsString())->toBe($messageId);
 });

@@ -18,6 +18,7 @@ import {
     MessageSquareText,
     Package,
     Palette,
+    PhoneCall,
     Receipt,
     Repeat,
     Search,
@@ -52,6 +53,8 @@ import {
     aiCredits as adminAiCredits,
     cloudflareHostnames as adminCloudflareHostnames,
 } from '@/routes/admin';
+import { settings as adminAiCalling } from '@/routes/admin/ai-calling';
+import { index as aiCallingIndex } from '@/routes/ai-calling';
 import { index as adminPlansIndex } from '@/routes/admin/plans';
 import { index as adminTeamsIndex } from '@/routes/admin/teams';
 import { index as adminUsersIndex } from '@/routes/admin/users';
@@ -225,6 +228,16 @@ const sellItems = computed<NavItem[]>(() => {
             href: messagingIndex({ current_team: slug }).url,
             icon: MessageSquareText,
         },
+        // Absent when AI Calling is switched off for the platform or this account.
+        ...(page.props.aiCalling
+            ? [
+                  {
+                      title: 'AI Calling',
+                      href: aiCallingIndex({ current_team: slug }).url,
+                      icon: PhoneCall,
+                  },
+              ]
+            : []),
         {
             title: 'Packages',
             href: packagesIndex({ current_team: slug }).url,
@@ -286,6 +299,7 @@ const deliverItems = computed<NavItem[]>(() => {
 const adminItems: NavItem[] = [
     { title: 'Overview', href: adminDashboard().url, icon: ShieldCheck, exact: true },
     { title: 'AI credits', href: adminAiCredits().url, icon: CircleAlert },
+    { title: 'AI Calling', href: adminAiCalling().url, icon: PhoneCall },
     {
         title: 'Cloudflare hostnames',
         href: adminCloudflareHostnames().url,

@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminAiCallingCreditsController;
+use App\Http\Controllers\Admin\AdminAiCallingSettingsController;
 use App\Http\Controllers\Admin\AdminAiCreditsController;
 use App\Http\Controllers\Admin\AdminCloudflareHostnameController;
 use App\Http\Controllers\Admin\AdminDashboardController;
@@ -8,6 +10,15 @@ use App\Http\Controllers\Admin\AdminPlanController;
 use App\Http\Controllers\Admin\AdminTeamController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\ImpersonationController;
+use App\Http\Controllers\AiCalling\ActivityController as AiCallingActivityController;
+use App\Http\Controllers\AiCalling\AgentController as AiCallingAgentController;
+use App\Http\Controllers\AiCalling\CampaignController as AiCallingCampaignController;
+use App\Http\Controllers\AiCalling\CreditsController as AiCallingCreditsController;
+use App\Http\Controllers\AiCalling\HistoryController as AiCallingHistoryController;
+use App\Http\Controllers\AiCalling\LeadPickerController as AiCallingLeadPickerController;
+use App\Http\Controllers\AiCalling\NumberController as AiCallingNumberController;
+use App\Http\Controllers\AiCalling\OverviewController as AiCallingOverviewController;
+use App\Http\Controllers\AiCalling\TestCallController as AiCallingTestCallController;
 use App\Http\Controllers\Automation\AutomationSettingsController;
 use App\Http\Controllers\Automation\CommandCenterController;
 use App\Http\Controllers\Automation\CommandCenterZernioWebhookController;
@@ -98,7 +109,9 @@ use App\Http\Controllers\Teams\TeamInvitationController;
 use App\Http\Controllers\Tutorials\TutorialController;
 use App\Http\Controllers\UpsellPageController;
 use App\Http\Controllers\Webhooks\JvzooWebhookController;
+use App\Http\Controllers\Webhooks\RetellWebhookController;
 use App\Http\Middleware\AllowAssistantCors;
+use App\Http\Middleware\EnsureAiCallingAvailable;
 use App\Http\Middleware\EnsureBrandedPreviewHost;
 use App\Http\Middleware\EnsureTeamMembership;
 use App\Http\Middleware\EnsureUserIsAdmin;
@@ -187,6 +200,8 @@ Route::post('webhooks/zernio/{key}', ZernioWebhookController::class)->name('webh
 Route::post('webhooks/zernio/command-center', CommandCenterZernioWebhookController::class)
     ->name('webhooks.zernio.command-center');
 
+Route::post('webhooks/retell', RetellWebhookController::class)->name('webhooks.retell');
+
 Route::prefix('admin')
     ->name('admin.')
     ->middleware(['auth', EnsureUserIsAdmin::class])
@@ -195,6 +210,13 @@ Route::prefix('admin')
         Route::get('launch-readiness', AdminLaunchReadinessController::class)->name('launch-readiness');
         Route::get('ai-credits', AdminAiCreditsController::class)->name('ai-credits');
         Route::delete('ai-credits', [AdminAiCreditsController::class, 'destroy'])->name('ai-credits.destroy');
+        Route::get('ai-calling', [AdminAiCallingSettingsController::class, 'index'])->name('ai-calling.settings');
+        Route::put('ai-calling', [AdminAiCallingSettingsController::class, 'update'])->name('ai-calling.settings.update');
+        Route::put('ai-calling/accounts/{user}', [AdminAiCallingSettingsController::class, 'updateAccount'])->name('ai-calling.accounts.update');
+        Route::put('ai-calling/workspaces/{team:id}', [AdminAiCallingSettingsController::class, 'updateWorkspace'])->name('ai-calling.workspaces.update');
+        Route::get('ai-calling/credits', [AdminAiCallingCreditsController::class, 'index'])->name('ai-calling.credits');
+        Route::post('ai-calling/credits', [AdminAiCallingCreditsController::class, 'grant'])->name('ai-calling.credits.store');
+
         Route::get('cloudflare-hostnames', [AdminCloudflareHostnameController::class, 'index'])->name('cloudflare-hostnames');
         Route::delete('cloudflare-hostnames/{hostnameId}', [AdminCloudflareHostnameController::class, 'destroy'])->name('cloudflare-hostnames.destroy');
 
@@ -243,6 +265,43 @@ Route::prefix('{current_team}')
     ->scopeBindings()
     ->group(function () {
         Route::get('dashboard', DashboardController::class)->name('dashboard');
+
+        Route::prefix('ai-calling')
+            ->name('ai-calling.')
+            ->middleware(EnsureAiCallingAvailable::class)
+            ->group(function () {
+                Route::get('/', [AiCallingOverviewController::class, 'index'])->name('index');
+                Route::post('kill-switch', [AiCallingOverviewController::class, 'toggleKillSwitch'])->name('kill-switch');
+                Route::post('recording', [AiCallingOverviewController::class, 'toggleRecording'])->name('recording');
+                Route::post('call-emails', [AiCallingOverviewController::class, 'toggleCallEmails'])->name('call-emails');
+
+                Route::get('agents', [AiCallingAgentController::class, 'index'])->name('agents.index');
+                Route::post('agents', [AiCallingAgentController::class, 'store'])->name('agents.store');
+                Route::put('agents/{agent}', [AiCallingAgentController::class, 'update'])->whereNumber('agent')->name('agents.update');
+                Route::delete('agents/{agent}', [AiCallingAgentController::class, 'destroy'])->whereNumber('agent')->name('agents.destroy');
+                Route::post('agents/{agent}/publish', [AiCallingAgentController::class, 'publish'])->whereNumber('agent')->name('agents.publish');
+
+                Route::get('campaigns', [AiCallingCampaignController::class, 'index'])->name('campaigns.index');
+                Route::post('campaigns', [AiCallingCampaignController::class, 'store'])->name('campaigns.store');
+                Route::post('campaigns/{campaign}/leads', [AiCallingCampaignController::class, 'addLeads'])->whereNumber('campaign')->name('campaigns.leads');
+                Route::post('campaigns/{campaign}/status', [AiCallingCampaignController::class, 'setStatus'])->whereNumber('campaign')->name('campaigns.status');
+                Route::get('leads', AiCallingLeadPickerController::class)->name('leads');
+
+                Route::post('test-calls', [AiCallingTestCallController::class, 'store'])->middleware('throttle:test-calls')->name('test-calls.store');
+                Route::get('test-calls/active', [AiCallingTestCallController::class, 'active'])->name('test-calls.active');
+                Route::get('test-calls/{session}', [AiCallingTestCallController::class, 'show'])->whereNumber('session')->name('test-calls.show');
+                Route::post('test-calls/{session}/end', [AiCallingTestCallController::class, 'end'])->whereNumber('session')->name('test-calls.end');
+
+                Route::get('history', [AiCallingHistoryController::class, 'index'])->name('history');
+                Route::get('history/{session}/transcript', [AiCallingHistoryController::class, 'transcript'])->whereNumber('session')->name('history.transcript');
+                Route::get('credits', AiCallingCreditsController::class)->name('credits');
+                Route::get('activity', AiCallingActivityController::class)->name('activity');
+
+                Route::get('numbers/free', [AiCallingNumberController::class, 'free'])->name('numbers.free');
+                Route::get('numbers/search', [AiCallingNumberController::class, 'search'])->middleware('throttle:30,1')->name('numbers.search');
+                Route::post('numbers', [AiCallingNumberController::class, 'store'])->middleware('throttle:10,1')->name('numbers.store');
+                Route::post('numbers/buy', [AiCallingNumberController::class, 'buy'])->middleware('throttle:5,1')->name('numbers.buy');
+            });
 
         Route::get('leads', [LeadController::class, 'index'])->name('leads.index');
         Route::get('leads/board', LeadBoardController::class)->name('leads.board');

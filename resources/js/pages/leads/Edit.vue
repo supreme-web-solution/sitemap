@@ -10,6 +10,7 @@ import {
     MailSearch,
     MapPin,
     Pencil,
+    PhoneCall,
     Receipt,
     Sparkles,
     Star,
@@ -46,6 +47,7 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { Label } from '@/components/ui/label';
+import { index as aiCampaigns } from '@/routes/ai-calling/campaigns';
 import { create as createInvoice } from '@/routes/invoices';
 import {
     create as createProposal,
@@ -374,6 +376,23 @@ const textareaClass =
                         <a :href="lead.mapsUrl" target="_blank" rel="noopener">
                             <MapPin /> Google Maps
                         </a>
+                    </Button>
+                    <Button
+                        v-if="page.props.aiCalling && messaging.phone"
+                        size="sm"
+                        class="w-full sm:w-auto"
+                        data-test="lead-ai-call"
+                        as-child
+                    >
+                        <Link
+                            :href="
+                                aiCampaigns(teamSlug, {
+                                    query: { leads: lead.id },
+                                })
+                            "
+                        >
+                            <PhoneCall /> Call with AI
+                        </Link>
                     </Button>
                     <Button
                         variant="outline"

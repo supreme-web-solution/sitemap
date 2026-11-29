@@ -11,6 +11,7 @@ import {
     LoaderCircle,
     MapPin,
     Phone,
+    PhoneCall,
     Play,
     Search,
     SlidersHorizontal,
@@ -60,6 +61,7 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { leadStatuses } from '@/lib/leadStatus';
+import { index as aiCampaigns } from '@/routes/ai-calling/campaigns';
 import { store as storeImport } from '@/routes/lead-imports';
 import {
     destroy as destroySearch,
@@ -1372,6 +1374,24 @@ const onPickDesign = (lead: Lead) => {
                         Enroll in sequence
                     </Button>
                 </template>
+                <Button
+                    v-if="page.props.aiCalling"
+                    size="sm"
+                    variant="outline"
+                    data-test="leads-bulk-ai-call"
+                    as-child
+                >
+                    <Link
+                        :href="
+                            aiCampaigns(teamSlug, {
+                                query: { leads: selectedLeadIds.join(',') },
+                            })
+                        "
+                    >
+                        <PhoneCall class="size-4" />
+                        Call with AI
+                    </Link>
+                </Button>
                 <Button
                     size="sm"
                     variant="outline"

@@ -35,7 +35,8 @@ class OutreachEmail extends Mailable
             subject: $this->emailSubject,
             using: filled($this->outboundMessageId)
                 ? [function (Email $message): void {
-                    $message->getHeaders()->addIdHeader('Message-ID', $this->outboundMessageId);
+                    // The mailer adds the angle brackets itself and rejects a value that already has them.
+                    $message->getHeaders()->addIdHeader('Message-ID', trim((string) $this->outboundMessageId, '<>'));
                 }]
                 : [],
         );

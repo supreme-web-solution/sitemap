@@ -21,6 +21,8 @@ declare module '@inertiajs/core' {
             name: string;
             auth: Auth;
             sidebarOpen: boolean;
+            /** Whether this account may use AI Calling. */
+            aiCalling: boolean;
             currentTeam: Team | null;
             impersonating: { name: string } | null;
             teams: Team[];

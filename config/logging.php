@@ -131,6 +131,14 @@ return [
             'handler' => NullHandler::class,
         ],
 
+        'ai_calling' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/ai-calling.log'),
+            'level' => env('AI_CALLING_LOG_LEVEL', 'info'),
+            'max_files' => 30,
+            'replace_placeholders' => true,
+        ],
+
         'emergency' => [
             'path' => storage_path('logs/laravel.log'),
         ],

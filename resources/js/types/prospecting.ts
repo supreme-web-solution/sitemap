@@ -127,7 +127,8 @@ export type LeadActivityType =
     | 'message_sent'
     | 'message_received'
     | 'site_edited'
-    | 'pitch_video_viewed';
+    | 'pitch_video_viewed'
+    | 'ai_call';
 
 export type LeadActivity = {
     id: number;

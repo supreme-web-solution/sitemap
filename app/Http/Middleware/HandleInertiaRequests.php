@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\User;
 use App\Services\Ai\AiAvailability;
 use App\Services\Auth\UserRoleAssigner;
+use App\Services\Voice\AiCallingAccess;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -55,6 +56,8 @@ class HandleInertiaRequests extends Middleware
             'impersonating' => fn () => $request->session()->has('impersonator_id')
                 ? ['name' => User::query()->whereKey($request->session()->get('impersonator_id'))->value('name')]
                 : null,
+            // Off for the platform or for this account: the menu and buttons do not appear.
+            'aiCalling' => fn () => app(AiCallingAccess::class)->allows($user, $user?->currentTeam),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'currentTeam' => fn () => $user?->currentTeam ? $user->toUserTeam($user->currentTeam) : null,
             'teams' => fn () => $user?->toUserTeams(includeCurrent: true) ?? [],

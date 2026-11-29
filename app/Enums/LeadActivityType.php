@@ -29,6 +29,7 @@ enum LeadActivityType: string
     case ProfileEnriched = 'profile_enriched';
     case Workflow = 'workflow';
     case PitchVideoViewed = 'pitch_video_viewed';
+    case AiCall = 'ai_call';
 
     /**
      * Get the display label for the activity type.
@@ -61,6 +62,7 @@ enum LeadActivityType: string
             self::ProfileEnriched => 'Profile enriched',
             self::Workflow => 'Automation',
             self::PitchVideoViewed => 'Watched the sales video',
+            self::AiCall => 'AI call',
         };
     }
 }

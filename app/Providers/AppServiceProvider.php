@@ -23,6 +23,9 @@ use App\Services\SiteBuilder\SiteCopywriter;
 use App\Services\SiteBuilder\SiteLocaleTranslator;
 use App\Services\SiteBuilder\SiteSectionDesignAssistant;
 use App\Services\SiteBuilder\SiteSectionDesignReviewer;
+use App\Services\Voice\AiCallingSettings;
+use App\Services\Voice\Providers\RetellVoiceProvider;
+use App\Services\Voice\VoiceProviderInterface;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -56,6 +59,8 @@ class AppServiceProvider extends ServiceProvider
             baseUrl: config('services.mindcase.base_url'),
             maxReviews: config('prospecting.reviews.fetch_limit'),
         ));
+
+        $this->app->bind(VoiceProviderInterface::class, RetellVoiceProvider::class);
 
         $this->app->singleton(
             FollowUpSequenceGenerator::class,
@@ -93,6 +98,9 @@ class AppServiceProvider extends ServiceProvider
         $this->configureRateLimiting();
         $this->configureSiteCache();
         $this->configureSiteBuildProgress();
+
+        // Settings an admin saved replace the environment defaults.
+        $this->app->make(AiCallingSettings::class)->applyToConfig();
     }
 
     /**
@@ -166,6 +174,8 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('invoice-payments', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
 
         RateLimiter::for('site-generation', fn (Request $request) => Limit::perMinute(30)->by($request->user()?->id ?: $request->ip()));
+
+        RateLimiter::for('test-calls', fn (Request $request) => Limit::perMinute(10)->by($request->user()?->id ?: $request->ip()));
 
         RateLimiter::for('site-edits', fn (Request $request) => Limit::perMinute(240)->by($request->user()?->id ?: $request->ip()));
     }

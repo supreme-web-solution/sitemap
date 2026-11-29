@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Http\Controllers\AiCalling;
+
+use App\Models\Team;
+use App\Models\VoiceCallSession;
+use App\Services\Voice\VoiceCallSync;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+use function Illuminate\Support\defer;
+
+// defer() is imported by name above: a server extension can define its own global defer(), which kills the request.
+class HistoryController extends AiCallingController
+{
+    public function index(Request $request, Team $currentTeam): Response
+    {
+        $outcome = $request->query('outcome');
+        $leadId = (int) $request->query('lead', 0);
+
+        // Pick up results that were never pushed to us, without delaying the page.
+        if (cache()->add("ai_calling.sync.{$currentTeam->id}", true, 20)) {
+            defer(fn () => app(VoiceCallSync::class)->syncPending($currentTeam->id));
+        }
+
+        $sessions = VoiceCallSession::query()
+            ->where('team_id', $currentTeam->id)
+            ->when($outcome, fn ($q) => $q->where('outcome', $outcome))
+            ->when($leadId, fn ($q) => $q->whereHas('contact', fn ($q) => $q->where('lead_id', $leadId)))
+            ->with(['contact:id,name,lead_id', 'agent:id,name,template', 'campaign:id,name'])
+            ->latest()
+            ->latest('id')
+            ->paginate(self::PER_PAGE['history'])
+            ->withQueryString()
+            ->through(fn (VoiceCallSession $s) => [
+                'id' => $s->id,
+                'is_test' => $s->isTest(),
+                'contact' => $s->contact?->name ?: $s->to_number,
+                'lead_id' => $s->contact?->lead_id,
+                'phone' => $s->to_number,
+                'agent' => $s->agent?->name,
+                'agent_template' => $s->agent?->template,
+                'agent_version' => $s->agent_version,
+                'campaign' => $s->campaign?->name,
+                'status' => $s->status,
+                'outcome' => $s->outcome,
+                'duration_seconds' => $s->duration_seconds,
+                'interest_score' => $s->interest_score,
+                'summary' => $s->summary,
+                'next_action' => data_get($s->analysis, 'next_action'),
+                'main_problem' => data_get($s->analysis, 'main_problem'),
+                'objections' => data_get($s->analysis, 'objections'),
+                'email_heard' => data_get($s->analysis, 'email_address'),
+                'callback_time' => data_get($s->analysis, 'callback_time'),
+                'preview_sent' => isset($s->followups['preview_sent']),
+                'recording_url' => $s->recording_url,
+                // Long, and rarely read: fetched when the call is opened.
+                'has_transcript' => filled($s->transcript),
+                'created_at' => $s->created_at?->toIso8601String(),
+            ]);
+
+        return Inertia::render('ai-calling/History', ['sessions' => $sessions, 'outcome' => $outcome, 'lead' => $leadId ?: null]);
+    }
+
+    public function transcript(Team $currentTeam, int $session): JsonResponse
+    {
+        $record = VoiceCallSession::query()->where('team_id', $currentTeam->id)->findOrFail($session);
+
+        return response()->json(['transcript' => (string) $record->transcript]);
+    }
+}

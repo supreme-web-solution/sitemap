@@ -25,6 +25,10 @@ Schedule::job(RefreshCloudflareHostnameStatuses::class)
     ->when(fn () => filled(config('services.cloudflare.api_token')) && filled(config('services.cloudflare.zone_id')))
     ->description('Refresh Cloudflare custom hostname SSL status');
 
+Schedule::command('voice:dispatch-due')->everyMinute()->withoutOverlapping(5)->runInBackground()->description('Queue AI calls that are due');
+Schedule::command('voice:sync-calls')->everyMinute()->withoutOverlapping(5)->runInBackground()->description('Fetch AI call results');
+Schedule::command('voice:charge-number-fees')->dailyAt('03:30')->withoutOverlapping()->description('Charge monthly calling number fees');
+
 Schedule::call(function () {
     TeamInvitation::query()
         ->whereNotNull('expires_at')
