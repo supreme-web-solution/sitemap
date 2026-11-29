@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Team;
 use App\Models\User;
+use App\Models\VoiceAuditLog;
 use App\Models\VoiceSetting;
 use App\Services\Voice\AiCallingSettings;
 use App\Services\Voice\PublicUrl;
@@ -60,6 +61,20 @@ class AdminAiCallingSettingsController extends Controller
             'q' => $search,
             'only' => $only,
             'off_count' => User::query()->where('ai_calling_disabled', true)->count(),
+            // Workspaces never see these, so this is where they are noticed.
+            'failures' => VoiceAuditLog::query()
+                ->failures()
+                ->with('team:id,name')
+                ->latest('id')
+                ->paginate(10, ['*'], 'failures_page')
+                ->withQueryString()
+                ->through(fn (VoiceAuditLog $log) => [
+                    'id' => $log->id,
+                    'at' => $log->created_at?->toIso8601String(),
+                    'workspace' => $log->team?->name,
+                    'summary' => $log->summary,
+                    'error' => data_get($log->meta, 'error'),
+                ]),
             'status' => [
                 'voice' => $provider->configured(),
                 'numbers' => $zernio->configured(),

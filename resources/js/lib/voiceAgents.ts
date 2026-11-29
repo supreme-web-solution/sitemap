@@ -27,4 +27,4 @@ export const voicePersona = (key?: string | null): VoicePersona =>
     voicePersonas[key ?? ''] ?? voicePersonas.website_pitch;
 
 export const voiceAvatar = (key?: string | null): string =>
-    `/images/voice-agents/${key && voicePersonas[key] ? key : 'website_pitch'}.webp`;
+    `/images/voice-agents/${key && voicePersonas[key] ? key : 'website_pitch'}.webp?v=2`;

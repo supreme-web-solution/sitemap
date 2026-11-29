@@ -163,6 +163,11 @@ class VoiceOutcomeService
             'outcome' => $outcome,
         ])->save();
 
+        // The recording can still be processing when the call ends.
+        if (filled($call['recording_url'] ?? null) && $this->recordingAllowed($session)) {
+            $session->forceFill(['recording_url' => $call['recording_url']])->save();
+        }
+
         $this->applyFollowUp($session);
         $this->followUps->run($session->refresh());
     }

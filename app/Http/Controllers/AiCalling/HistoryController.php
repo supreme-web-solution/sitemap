@@ -5,10 +5,12 @@ namespace App\Http\Controllers\AiCalling;
 use App\Models\Team;
 use App\Models\VoiceCallSession;
 use App\Services\Voice\VoiceCallSync;
+use App\Services\Voice\VoiceRecording;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 use function Illuminate\Support\defer;
 
@@ -58,7 +60,8 @@ class HistoryController extends AiCallingController
                 'email_heard' => data_get($s->analysis, 'email_address'),
                 'callback_time' => data_get($s->analysis, 'callback_time'),
                 'preview_sent' => isset($s->followups['preview_sent']),
-                'recording_url' => $s->recording_url,
+                // The audio is played through the app; where it is stored stays private.
+                'has_recording' => filled($s->recording_url),
                 // Fetched when the call is opened.
                 'has_transcript' => (bool) $s->getAttribute('has_transcript'),
                 'created_at' => $s->created_at?->toIso8601String(),
@@ -72,5 +75,35 @@ class HistoryController extends AiCallingController
         $record = VoiceCallSession::query()->where('team_id', $currentTeam->id)->findOrFail($session);
 
         return response()->json(['transcript' => (string) $record->transcript]);
+    }
+
+    /** The audio of one call, to play or (with ?download=1) to keep. */
+    public function recording(Request $request, Team $currentTeam, int $session, VoiceRecording $recordings): StreamedResponse
+    {
+        $record = VoiceCallSession::query()->where('team_id', $currentTeam->id)->findOrFail($session);
+        // Players ask for one part at a time, which is what makes skipping work.
+        $range = (string) $request->header('Range');
+        $audio = $recordings->open($record, preg_match('/^bytes=\d*-\d*$/', $range) ? $range : null);
+        abort_if($audio === null, 404);
+
+        $body = $audio->toPsrResponse()->getBody();
+        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+
+        return response()->stream(function () use ($body) {
+            while (! $body->eof()) {
+                echo $body->read(65536);
+                if (ob_get_level() > 0) {
+                    ob_flush();
+                }
+                flush();
+            }
+        }, $audio->status(), array_filter([
+            'Content-Type' => 'audio/wav',
+            'Content-Length' => $audio->header('Content-Length'),
+            'Content-Range' => $audio->header('Content-Range'),
+            'Accept-Ranges' => 'bytes',
+            'Cache-Control' => 'private, max-age=3600',
+            'Content-Disposition' => "{$disposition}; filename=\"call-{$record->id}.wav\"",
+        ]));
     }
 }

@@ -14,11 +14,12 @@ class ActivityController extends AiCallingController
     public function __invoke(Request $request, Team $currentTeam): Response
     {
         $severity = $request->query('severity');
-        $isAdmin = (bool) $request->user()?->isAdmin();
+        $severity = in_array($severity, ['info', 'warning'], true) ? $severity : null;
 
         $logs = VoiceAuditLog::query()
             ->where('team_id', $currentTeam->id)
-            ->when(in_array($severity, ['info', 'warning', 'error'], true), fn ($q) => $q->where('severity', $severity))
+            ->forCustomers()
+            ->when($severity, fn ($q) => $q->where('severity', $severity))
             ->with('user:id,name')
             ->latest('id')
             ->paginate(self::PER_PAGE['activity'])
@@ -30,15 +31,13 @@ class ActivityController extends AiCallingController
                 'action' => $log->action,
                 'severity' => $log->severity,
                 'summary' => $log->summary,
-                // Raw error text names our providers; only platform admins see it.
-                'meta' => $isAdmin || ! is_array($log->meta) ? $log->meta : Arr::except($log->meta, ['error']),
+                // Internal references mean nothing to a customer, and error text names our providers.
+                'meta' => is_array($log->meta) ? (Arr::except($log->meta, ['error', 'campaign_id']) ?: null) : null,
             ]);
 
         return Inertia::render('ai-calling/Activity', [
             'logs' => $logs,
             'severity' => $severity,
-            'attention' => VoiceAuditLog::query()->where('team_id', $currentTeam->id)
-                ->where('severity', 'error')->where('created_at', '>=', now()->subDays(7))->count(),
         ]);
     }
 }

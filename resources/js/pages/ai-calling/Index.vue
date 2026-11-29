@@ -44,7 +44,6 @@ const props = defineProps<{
     kill_switch: boolean;
     recording_enabled: boolean;
     call_emails: boolean;
-    needs_attention: number;
     stats: {
         attempted: number;
         answered: number;
@@ -65,7 +64,6 @@ const props = defineProps<{
         e164: string;
         label: string | null;
         status: string;
-        last_error: string | null;
     }[];
     leads: { callable: number; no_email: number; with_preview: number };
     /** Owners and admins of the workspace. */
@@ -227,26 +225,6 @@ const statCards = [
                             width: `${(doneCount / steps.length) * 100}%`,
                         }"
                     />
-                </div>
-                <div
-                    class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/60"
-                >
-                    <Link
-                        v-if="needs_attention > 0"
-                        :href="url('/activity?severity=error')"
-                        class="font-medium text-rose-300 underline-offset-2 hover:underline"
-                    >
-                        {{ needs_attention }}
-                        {{
-                            needs_attention === 1
-                                ? 'error needs'
-                                : 'errors need'
-                        }}
-                        attention
-                    </Link>
-                    <span v-else class="text-emerald-300"
-                        >No errors in the last 7 days</span
-                    >
                 </div>
                 <template #actions>
                     <Link
@@ -478,7 +456,12 @@ const statCards = [
                     <h2 class="font-semibold">Call recording</h2>
                     <p class="text-sm text-muted-foreground">
                         Transcripts and summaries work either way. Republish
-                        agents after changing.
+                        agents after changing. Play and download recordings in
+                        <Link
+                            :href="url('/history')"
+                            class="font-medium text-primary hover:underline"
+                            >Call History</Link
+                        >.
                     </p>
                 </div>
                 <Button

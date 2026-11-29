@@ -5,6 +5,7 @@ import AiCallingTabs from '@/components/ai-calling/AiCallingTabs.vue';
 import HeroPanel from '@/components/ai-calling/HeroPanel.vue';
 import InterestMeter from '@/components/ai-calling/InterestMeter.vue';
 import PageLinks from '@/components/ai-calling/PageLinks.vue';
+import RecordingPlayer from '@/components/ai-calling/RecordingPlayer.vue';
 import StatusPill from '@/components/ai-calling/StatusPill.vue';
 import AppSelect from '@/components/ai-calling/AppSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -14,6 +15,7 @@ import { voiceAvatar } from '@/lib/voiceAgents';
 import {
     ChevronDown,
     Clock,
+    Headphones,
     History as HistoryIcon,
     ListChecks,
     Mail,
@@ -50,7 +52,7 @@ interface Row {
     email_heard: string | null;
     callback_time: string | null;
     preview_sent: boolean;
-    recording_url: string | null;
+    has_recording: boolean;
     has_transcript: boolean;
     created_at: string;
 }
@@ -316,7 +318,12 @@ function turns(transcript: string) {
                     <span class="w-28 text-right text-xs text-muted-foreground">
                         <span
                             class="flex items-center justify-end gap-1 font-medium text-foreground tabular-nums"
-                            ><Clock class="size-3.5" />
+                            ><Headphones
+                                v-if="s.has_recording"
+                                class="mr-1 size-3.5 text-primary"
+                                role="img"
+                                aria-label="Has a recording"
+                            /><Clock class="size-3.5" />
                             {{ dur(s.duration_seconds) }}</span
                         >
                         {{ when(s.created_at) }}
@@ -358,13 +365,23 @@ function turns(transcript: string) {
                             {{ i.text }}
                         </div>
                     </div>
-                    <audio
-                        v-if="s.recording_url"
-                        :src="s.recording_url"
-                        controls
-                        preload="none"
-                        class="w-full"
-                    />
+                    <div v-if="s.has_recording">
+                        <div
+                            class="mb-2 text-xs font-semibold text-muted-foreground"
+                        >
+                            Recording
+                        </div>
+                        <RecordingPlayer
+                            :src="url(`/history/${s.id}/recording`)"
+                            :seconds="s.duration_seconds"
+                        />
+                    </div>
+                    <p
+                        v-else-if="s.duration_seconds"
+                        class="text-xs text-muted-foreground"
+                    >
+                        No recording was saved for this call.
+                    </p>
                     <div v-if="s.has_transcript">
                         <div
                             class="mb-2 text-xs font-semibold text-muted-foreground"
@@ -423,7 +440,9 @@ function turns(transcript: string) {
                         >Open the lead</Link
                     >
                     <div
-                        v-if="!s.summary && !s.has_transcript"
+                        v-if="
+                            !s.summary && !s.has_transcript && !s.has_recording
+                        "
                         class="text-xs text-muted-foreground"
                     >
                         {{

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\AiCalling;
 
 use App\Models\Team;
-use App\Models\VoiceAuditLog;
 use App\Models\VoiceCallSession;
 use App\Models\VoiceCampaign;
 use App\Models\VoicePhoneNumber;
@@ -29,8 +28,6 @@ class OverviewController extends AiCallingController
             'kill_switch' => $settings?->kill_switch || config('ai_calling.kill_switch'),
             'recording_enabled' => (bool) $settings?->recording_enabled,
             'call_emails' => (bool) $request->user()->ai_call_emails,
-            'needs_attention' => VoiceAuditLog::query()->where('team_id', $currentTeam->id)
-                ->where('severity', 'error')->where('created_at', '>=', now()->subDays(7))->count(),
             'stats' => [
                 'attempted' => (clone $sessions)->countsAsCall()->count(),
                 'answered' => (clone $sessions)->where('duration_seconds', '>', 0)->count(),
@@ -47,7 +44,7 @@ class OverviewController extends AiCallingController
                 'credits' => $credits->unlimited($currentTeam->id) || $credits->balance($currentTeam->id) > 0,
             ],
             'leads' => $leads->counts($currentTeam),
-            'numbers' => VoicePhoneNumber::query()->where('team_id', $currentTeam->id)->latest()->get(['id', 'e164', 'label', 'status', 'last_error']),
+            'numbers' => VoicePhoneNumber::query()->where('team_id', $currentTeam->id)->latest()->get(['id', 'e164', 'label', 'status']),
             'can_manage' => $this->canManage($currentTeam),
         ]);
     }

@@ -40,12 +40,21 @@ interface Account {
     workspaces: Workspace[];
 }
 
+interface Failure {
+    id: number;
+    at: string;
+    workspace: string | null;
+    summary: string;
+    error: string | null;
+}
+
 const props = defineProps<{
     settings: Setting[];
     accounts: Paginated<Account>;
     q: string;
     only: 'all' | 'off';
     off_count: number;
+    failures: Paginated<Failure>;
     status: { voice: boolean; numbers: boolean; public_address: boolean };
 }>();
 
@@ -213,6 +222,8 @@ function save() {
 function resetToDefault(key: string) {
     router.put(updateSettings.url(), { [key]: null }, { preserveScroll: true });
 }
+
+const when = (iso: string) => new Date(iso).toLocaleString();
 
 const field = 'h-9 rounded-md border bg-background px-3 text-sm';
 </script>
@@ -415,6 +426,44 @@ const field = 'h-9 rounded-md border bg-background px-3 text-sm';
             </ul>
             <div v-if="accounts.last_page > 1" class="border-t p-4">
                 <PaginationBar :paginator="accounts" />
+            </div>
+        </section>
+
+        <section class="panel">
+            <header class="border-b p-5">
+                <h2 class="font-semibold">Errors</h2>
+                <p class="text-sm text-muted-foreground">
+                    What failed in any workspace, newest first. Customers do not
+                    see these.
+                </p>
+            </header>
+            <p
+                v-if="!failures.data.length"
+                class="p-6 text-center text-sm text-muted-foreground"
+            >
+                No errors recorded.
+            </p>
+            <ul v-else class="divide-y">
+                <li
+                    v-for="f in failures.data"
+                    :key="f.id"
+                    class="px-5 py-3 text-sm"
+                >
+                    <div class="font-medium break-words">{{ f.summary }}</div>
+                    <div
+                        v-if="f.error"
+                        class="text-xs break-all text-destructive"
+                    >
+                        {{ f.error }}
+                    </div>
+                    <div class="text-xs text-muted-foreground">
+                        {{ f.workspace ?? 'Deleted workspace' }} ·
+                        {{ when(f.at) }}
+                    </div>
+                </li>
+            </ul>
+            <div v-if="failures.last_page > 1" class="border-t p-4">
+                <PaginationBar :paginator="failures" />
             </div>
         </section>
 

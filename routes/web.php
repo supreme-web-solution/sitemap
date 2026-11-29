@@ -294,6 +294,7 @@ Route::prefix('{current_team}')
 
                 Route::get('history', [AiCallingHistoryController::class, 'index'])->name('history');
                 Route::get('history/{session}/transcript', [AiCallingHistoryController::class, 'transcript'])->whereNumber('session')->name('history.transcript');
+                Route::get('history/{session}/recording', [AiCallingHistoryController::class, 'recording'])->whereNumber('session')->name('history.recording');
                 Route::get('credits', AiCallingCreditsController::class)->name('credits');
                 Route::get('activity', AiCallingActivityController::class)->name('activity');
 
