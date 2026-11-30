@@ -47,10 +47,12 @@ const blocked = computed(
         (needsNumber.value && !numberId.value),
 );
 
+// Nothing is picked for the user: a deleted agent or number is replaced only by an explicit choice,
+// so the campaign never starts on a different agent without the user seeing it.
 watch(open, (isOpen) => {
     if (isOpen) {
-        agentId.value = props.agents[0]?.id;
-        numberId.value = props.numbers[0]?.id;
+        agentId.value = undefined;
+        numberId.value = undefined;
     }
 });
 
