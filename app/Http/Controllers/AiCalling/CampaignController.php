@@ -127,6 +127,54 @@ class CampaignController extends AiCallingController
         return back();
     }
 
+    /** Removes a campaign from the list. Its past calls stay in the history. */
+    public function destroy(Team $currentTeam, int $campaign): RedirectResponse
+    {
+        $record = VoiceCampaign::query()->where('team_id', $currentTeam->id)->findOrFail($campaign);
+
+        if (! in_array($record->status, VoiceCampaignService::DELETABLE, true)) {
+            $this->toast("Stop {$record->name} before you delete it.", 'error');
+
+            return back();
+        }
+
+        $this->audit($currentTeam, 'campaign_deleted', "Deleted campaign {$record->name}", 'voice_campaign', $record->id);
+        $record->delete();
+        $this->toast('Campaign deleted.');
+
+        return back();
+    }
+
+    /**
+     * Deletes the ticked campaigns that are not running or paused. Those are skipped and say so,
+     * because a campaign that may still place calls must be stopped first.
+     */
+    public function bulkDestroy(Request $request, Team $currentTeam): RedirectResponse
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:200'],
+            'ids.*' => ['integer'],
+        ]);
+
+        $found = VoiceCampaign::query()->where('team_id', $currentTeam->id)->whereIn('id', $data['ids'])->get();
+        $deletable = $found->filter(fn (VoiceCampaign $campaign) => in_array($campaign->status, VoiceCampaignService::DELETABLE, true));
+
+        foreach ($deletable as $campaign) {
+            $this->audit($currentTeam, 'campaign_deleted', "Deleted campaign {$campaign->name}", 'voice_campaign', $campaign->id);
+        }
+        VoiceCampaign::query()->whereIn('id', $deletable->pluck('id'))->delete();
+
+        $deleted = $deletable->count();
+        $skipped = $found->count() - $deleted;
+        $message = $deleted === 1 ? 'Deleted 1 campaign.' : "Deleted {$deleted} campaigns.";
+        if ($skipped > 0) {
+            $message .= " {$skipped} still running or paused and were skipped. Stop them first.";
+        }
+        $this->toast($message, $deleted === 0 ? 'error' : 'success');
+
+        return back();
+    }
+
     /**
      * A stopped campaign can outlive its agent or number, so restarting it may name new ones.
      * Ones that still work are never swapped here. Saved only if the restart goes ahead.

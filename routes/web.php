@@ -287,6 +287,8 @@ Route::prefix('{current_team}')
                 Route::post('campaigns', [AiCallingCampaignController::class, 'store'])->name('campaigns.store');
                 Route::post('campaigns/{campaign}/leads', [AiCallingCampaignController::class, 'addLeads'])->whereNumber('campaign')->name('campaigns.leads');
                 Route::post('campaigns/{campaign}/status', [AiCallingCampaignController::class, 'setStatus'])->whereNumber('campaign')->name('campaigns.status');
+                Route::post('campaigns/bulk-delete', [AiCallingCampaignController::class, 'bulkDestroy'])->name('campaigns.bulk-destroy');
+                Route::delete('campaigns/{campaign}', [AiCallingCampaignController::class, 'destroy'])->whereNumber('campaign')->name('campaigns.destroy');
                 Route::get('leads', AiCallingLeadPickerController::class)->name('leads');
 
                 Route::post('test-calls', [AiCallingTestCallController::class, 'store'])->middleware('throttle:test-calls')->name('test-calls.store');

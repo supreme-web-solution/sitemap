@@ -4,6 +4,7 @@ namespace App\Services\Voice;
 
 use App\Models\User;
 use App\Models\VoiceAgent;
+use App\Models\VoiceCallSession;
 use App\Models\VoiceCampaign;
 use App\Models\VoiceCampaignContact;
 use App\Models\VoiceContact;
@@ -28,6 +29,9 @@ class VoiceCampaignService
 
     /** People in these states still have a call ahead of them. */
     public const WAITING = ['pending', 'queued', 'calling'];
+
+    /** Campaigns that can be deleted: not while they may still place calls. */
+    public const DELETABLE = ['draft', 'stopped', 'completed'];
 
     public function __construct(private readonly VoiceAudit $audit) {}
 
@@ -105,6 +109,29 @@ class VoiceCampaignService
     }
 
     /**
+     * A running campaign is complete once nobody is left to call and no call is still in progress.
+     * Someone who was blocked or left out is not waiting, so they do not hold it open.
+     */
+    public function completeIfDone(VoiceCampaign $campaign): bool
+    {
+        if ($campaign->status !== 'running') {
+            return false;
+        }
+
+        $waiting = $campaign->campaignContacts()->whereIn('status', self::WAITING)->exists();
+        $inCall = VoiceCallSession::query()->where('campaign_id', $campaign->id)
+            ->whereIn('status', VoiceCallSession::ACTIVE_STATUSES)->exists();
+
+        if ($waiting || $inCall) {
+            return false;
+        }
+
+        $campaign->forceFill(['status' => 'completed'])->save();
+
+        return true;
+    }
+
+    /**
      * Restarting a stopped campaign carries on where it left off: people already finished or
      * left out stay that way, and the attempts already used still count.
      *
@@ -122,6 +149,7 @@ class VoiceCampaignService
                 'running' => 'This campaign is already running.',
                 'paused' => 'This campaign is paused.',
                 'stopped' => 'This campaign is stopped. Restart it to carry on.',
+                'completed' => 'This campaign has finished. Add more leads and start a new one, or delete it.',
                 default => 'This campaign cannot be changed that way.',
             });
         }
