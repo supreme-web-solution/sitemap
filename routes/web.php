@@ -213,6 +213,7 @@ Route::prefix('admin')
         Route::delete('ai-credits', [AdminAiCreditsController::class, 'destroy'])->name('ai-credits.destroy');
         Route::get('ai-calling', [AdminAiCallingSettingsController::class, 'index'])->name('ai-calling.settings');
         Route::put('ai-calling', [AdminAiCallingSettingsController::class, 'update'])->name('ai-calling.settings.update');
+        Route::post('ai-calling/accounts/bulk', [AdminAiCallingSettingsController::class, 'updateAccounts'])->name('ai-calling.accounts.bulk');
         Route::put('ai-calling/accounts/{user}', [AdminAiCallingSettingsController::class, 'updateAccount'])->name('ai-calling.accounts.update');
         Route::put('ai-calling/workspaces/{team:id}', [AdminAiCallingSettingsController::class, 'updateWorkspace'])->name('ai-calling.workspaces.update');
         Route::get('ai-calling/credits', [AdminAiCallingCreditsController::class, 'index'])->name('ai-calling.credits');

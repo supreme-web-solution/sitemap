@@ -8,7 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { dashboard as adminDashboard } from '@/routes/admin';
 import { credits, settings as settingsPage } from '@/routes/admin/ai-calling';
-import { update as updateAccount } from '@/routes/admin/ai-calling/accounts';
+import {
+    bulk as bulkAccounts,
+    update as updateAccount,
+} from '@/routes/admin/ai-calling/accounts';
 import { update as updateSettings } from '@/routes/admin/ai-calling/settings';
 import { update as updateWorkspace } from '@/routes/admin/ai-calling/workspaces';
 import type { Paginated } from '@/types';
@@ -54,6 +57,7 @@ const props = defineProps<{
     q: string;
     only: 'all' | 'off';
     off_count: number;
+    matching_total: number;
     failures: Paginated<Failure>;
     status: { voice: boolean; numbers: boolean; public_address: boolean };
 }>();
@@ -102,6 +106,81 @@ function setAccount(account: Account, enabled: boolean) {
         updateAccount.url(account.id),
         { enabled },
         { preserveScroll: true },
+    );
+}
+
+const selected = ref<number[]>([]);
+const selectAllMatching = ref(false);
+
+const pageIds = computed(() => props.accounts.data.map((a) => a.id));
+const pageAllSelected = computed(
+    () =>
+        pageIds.value.length > 0 &&
+        pageIds.value.every((id) => selected.value.includes(id)),
+);
+const selectionCount = computed(() =>
+    selectAllMatching.value ? props.matching_total : selected.value.length,
+);
+const canSelectAllMatching = computed(
+    () =>
+        pageAllSelected.value &&
+        !selectAllMatching.value &&
+        props.matching_total > pageIds.value.length,
+);
+
+function toggleRow(id: number) {
+    selectAllMatching.value = false;
+    selected.value = selected.value.includes(id)
+        ? selected.value.filter((x) => x !== id)
+        : [...selected.value, id];
+}
+
+function togglePage() {
+    selectAllMatching.value = false;
+    selected.value = pageAllSelected.value
+        ? selected.value.filter((id) => !pageIds.value.includes(id))
+        : [...new Set([...selected.value, ...pageIds.value])];
+}
+
+function clearSelection() {
+    selected.value = [];
+    selectAllMatching.value = false;
+}
+
+watch(
+    () => props.accounts,
+    () => {
+        // A new page or search starts with nothing ticked, so nobody is switched by accident.
+        clearSelection();
+    },
+);
+
+function setSelected(enabled: boolean) {
+    const count = selectionCount.value;
+    const noun = count === 1 ? 'account' : 'accounts';
+
+    if (
+        !enabled &&
+        !confirm(
+            `Switch AI Calling off for ${count} ${noun}? It will disappear from ${count === 1 ? 'that account' : 'those accounts'}, including every workspace ${count === 1 ? 'it owns' : 'they own'}.`,
+        )
+    ) {
+        return;
+    }
+
+    router.post(
+        bulkAccounts.url(),
+        {
+            enabled,
+            scope: selectAllMatching.value ? 'matching' : 'selected',
+            ids: selectAllMatching.value ? [] : selected.value,
+            q: props.q,
+            only: props.only,
+        },
+        {
+            preserveScroll: true,
+            onSuccess: () => clearSelection(),
+        },
     );
 }
 
@@ -325,19 +404,77 @@ const field = 'h-9 rounded-md border bg-background px-3 text-sm';
                 </form>
             </header>
 
+            <div
+                v-if="selected.length || selectAllMatching"
+                class="flex flex-wrap items-center gap-3 border-b bg-primary/5 px-5 py-3"
+                data-test="bulk-bar"
+            >
+                <p class="text-sm font-medium">
+                    {{ selectionCount.toLocaleString() }}
+                    {{ selectionCount === 1 ? 'account' : 'accounts' }} selected
+                </p>
+                <button
+                    v-if="canSelectAllMatching"
+                    type="button"
+                    class="text-sm text-primary underline underline-offset-4"
+                    data-test="select-all-matching"
+                    @click="selectAllMatching = true"
+                >
+                    Select all {{ matching_total.toLocaleString() }} matching accounts
+                </button>
+                <div class="ml-auto flex flex-wrap gap-2">
+                    <Button type="button" size="sm" variant="outline" @click="clearSelection">
+                        Clear
+                    </Button>
+                    <Button type="button" size="sm" data-test="bulk-on" @click="setSelected(true)">
+                        Turn on
+                    </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        data-test="bulk-off"
+                        @click="setSelected(false)"
+                    >
+                        Turn off
+                    </Button>
+                </div>
+            </div>
+
             <p
                 v-if="!accounts.data.length"
                 class="p-6 text-center text-sm text-muted-foreground"
             >
                 No accounts found.
             </p>
-            <ul v-else class="divide-y">
+            <div
+                v-else
+                class="flex items-center gap-3 border-b px-5 py-2 text-xs font-medium text-muted-foreground"
+            >
+                <input
+                    type="checkbox"
+                    class="size-4"
+                    :checked="pageAllSelected"
+                    aria-label="Select every account on this page"
+                    data-test="select-page"
+                    @change="togglePage"
+                />
+                <span>Select this page</span>
+            </div>
+            <ul v-if="accounts.data.length" class="divide-y">
                 <li
                     v-for="a in accounts.data"
                     :key="a.id"
                     data-test="ai-calling-account"
                 >
                     <div class="flex flex-wrap items-center gap-3 px-5 py-3">
+                        <input
+                            type="checkbox"
+                            class="size-4"
+                            :checked="selected.includes(a.id) || selectAllMatching"
+                            :aria-label="`Select ${a.name}`"
+                            @change="toggleRow(a.id)"
+                        />
                         <div class="min-w-0 flex-1 basis-56">
                             <div class="truncate text-sm font-medium">
                                 {{ a.name }}

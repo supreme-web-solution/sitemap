@@ -28,11 +28,7 @@ class AdminAiCallingSettingsController extends Controller
         $search = trim((string) $request->query('q', ''));
         $only = $request->query('only') === 'off' ? 'off' : 'all';
 
-        $accounts = User::query()
-            ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q
-                ->where('name', 'like', "%{$search}%")
-                ->orWhere('email', 'like', "%{$search}%")))
-            ->when($only === 'off', fn (Builder $q) => $q->where('ai_calling_disabled', true))
+        $accounts = $this->matchingAccounts($search, $only)
             ->with('ownedTeams')
             ->latest('id')
             ->paginate(20)
@@ -61,6 +57,7 @@ class AdminAiCallingSettingsController extends Controller
             'q' => $search,
             'only' => $only,
             'off_count' => User::query()->where('ai_calling_disabled', true)->count(),
+            'matching_total' => $this->matchingAccounts($search, $only)->count(),
             // Workspaces never see these, so this is where they are noticed.
             'failures' => VoiceAuditLog::query()
                 ->failures()
@@ -117,6 +114,48 @@ class AdminAiCallingSettingsController extends Controller
             : "AI Calling is off for {$user->name}. It no longer appears in their account."]);
 
         return back();
+    }
+
+    /**
+     * Switch AI Calling on or off for many accounts at once: the ticked ones, or every account
+     * that matches the search and filter on the page, including the pages not shown.
+     */
+    public function updateAccounts(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'scope' => ['required', 'in:selected,matching'],
+            'ids' => ['required_if:scope,selected', 'array', 'max:500'],
+            'ids.*' => ['integer'],
+            'q' => ['nullable', 'string', 'max:191'],
+            'only' => ['nullable', 'in:all,off'],
+        ]);
+
+        $enabled = (bool) $data['enabled'];
+        $query = $data['scope'] === 'selected'
+            ? User::query()->whereIn('id', $data['ids'] ?? [])
+            : $this->matchingAccounts(trim((string) ($data['q'] ?? '')), $data['only'] ?? 'all');
+
+        $changed = $query->update(['ai_calling_disabled' => ! $enabled]);
+
+        Log::channel('ai_calling')->info('AI Calling account access changed in bulk', [
+            'by' => $request->user()->id, 'enabled' => $enabled, 'scope' => $data['scope'], 'accounts' => $changed,
+        ]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $enabled
+            ? "AI Calling is on for {$changed} ".($changed === 1 ? 'account' : 'accounts').'.'
+            : "AI Calling is off for {$changed} ".($changed === 1 ? 'account' : 'accounts').'. It no longer appears in their accounts.']);
+
+        return back();
+    }
+
+    /** @return Builder<User> */
+    private function matchingAccounts(string $search, string $only): Builder
+    {
+        return User::query()
+            ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q
+                ->where('name', 'like', "%{$search}%")
+                ->orWhere('email', 'like', "%{$search}%")))
+            ->when($only === 'off', fn (Builder $q) => $q->where('ai_calling_disabled', true));
     }
 
     public function updateWorkspace(Request $request, Team $team): RedirectResponse
