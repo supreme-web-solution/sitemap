@@ -66,7 +66,7 @@ const props = defineProps<{
         status: string;
         forward_to: string | null;
     }[];
-    leads: { callable: number; no_email: number; with_preview: number };
+    leads: { callable: number; no_email: number; with_preview: number; bad_number: number };
     /** Owners and admins of the workspace. */
     can_manage: boolean;
 }>();
@@ -273,6 +273,15 @@ const statCards = [
                         a call is the way to reach them ·
                         {{ leads.with_preview.toLocaleString() }} already have a
                         website preview
+                    </p>
+                    <p
+                        v-if="leads.bad_number > 0"
+                        class="mt-1 text-sm text-amber-700 dark:text-amber-400"
+                        data-test="bad-number-hint"
+                    >
+                        {{ leads.bad_number.toLocaleString() }}
+                        {{ leads.bad_number === 1 ? 'lead has a phone number' : 'leads have phone numbers' }}
+                        that can't be read, so they're left off the call list. Fix the number on the lead to call them.
                     </p>
                 </div>
                 <Button as-child size="sm" class="shrink-0">

@@ -115,7 +115,7 @@ class VoiceLeadSource
     /**
      * Headline numbers shown before anyone is chosen.
      *
-     * @return array{callable: int, no_email: int, with_preview: int}
+     * @return array{callable: int, no_email: int, with_preview: int, bad_number: int}
      */
     public function counts(Team $team): array
     {
@@ -123,7 +123,21 @@ class VoiceLeadSource
             'callable' => $this->query($team)->count(),
             'no_email' => $this->query($team, ['no_email' => true])->count(),
             'with_preview' => $this->query($team, ['has_preview' => true])->count(),
+            'bad_number' => $this->badNumberCount($team),
         ];
+    }
+
+    /**
+     * Leads that have a phone value which could not be read as a number, so they can never be called.
+     */
+    public function badNumberCount(Team $team): int
+    {
+        return Lead::query()
+            ->where('team_id', $team->id)
+            ->whereNotNull('phone')
+            ->where('phone', '!=', '')
+            ->whereNull('phone_e164')
+            ->count();
     }
 
     /**
