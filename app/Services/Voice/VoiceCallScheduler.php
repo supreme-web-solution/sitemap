@@ -6,6 +6,7 @@ use App\Jobs\PlaceVoiceCallJob;
 use App\Models\VoiceCallSession;
 use App\Models\VoiceCampaign;
 use App\Models\VoiceCampaignContact;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -15,7 +16,12 @@ use Illuminate\Support\Facades\Log;
  */
 class VoiceCallScheduler
 {
-    public function __construct(private readonly VoiceComplianceGate $gate) {}
+    private const WAIT_CACHE_PREFIX = 'ai-calling:campaign-wait:';
+
+    public function __construct(
+        private readonly VoiceComplianceGate $gate,
+        private readonly VoiceAudit $audit,
+    ) {}
 
     /** @return array{queued: int, blocked: int, deferred: int} */
     public function dispatchDue(): array
@@ -95,7 +101,15 @@ class VoiceCallScheduler
     {
         $stats = ['queued' => 0, 'blocked' => 0, 'deferred' => 0];
 
-        if (! $campaign->agent || $campaign->agent->status !== 'published' || ! $campaign->phoneNumber || $campaign->phoneNumber->status !== 'active') {
+        if (! $campaign->agent || $campaign->agent->status !== 'published') {
+            $this->reportWait($campaign, 0, 'agent_unavailable');
+
+            return $stats;
+        }
+
+        if (! $campaign->phoneNumber || $campaign->phoneNumber->status !== 'active') {
+            $this->reportWait($campaign, 0, 'number_unavailable');
+
             return $stats;
         }
 
@@ -124,6 +138,8 @@ class VoiceCallScheduler
             ->limit($slots * 5)
             ->get();
 
+        $waitReason = null;
+
         foreach ($candidates as $cc) {
             if ($stats['queued'] >= $slots) {
                 break;
@@ -148,6 +164,7 @@ class VoiceCallScheduler
 
             if ($verdict) {
                 $stats['deferred']++;
+                $waitReason = $verdict['reason'];
                 // Campaign-wide conditions (limits, credits, kill switch) will not change per contact.
                 if (in_array($verdict['reason'], ['global_kill_switch', 'org_kill_switch', 'feature_off', 'insufficient_credits', 'daily_limit_reached', 'campaign_not_running'], true)) {
                     break;
@@ -193,6 +210,60 @@ class VoiceCallScheduler
             $stats['queued']++;
         }
 
+        $this->reportWait($campaign, $stats['queued'], $waitReason);
+
         return $stats;
+    }
+
+    /**
+     * Writes one activity entry when a running campaign starts waiting and one when calls go out again,
+     * so nobody has to guess why a "Running" campaign is quiet. Repeats of the same wait are not logged.
+     */
+    private function reportWait(VoiceCampaign $campaign, int $queued, ?string $reason): void
+    {
+        $key = self::WAIT_CACHE_PREFIX.$campaign->id;
+        $waitingFor = Cache::get($key);
+
+        if ($reason === null || $queued > 0) {
+            if ($waitingFor !== null) {
+                Cache::forget($key);
+            }
+
+            if ($waitingFor !== null && $queued > 0) {
+                $this->audit->system((int) $campaign->team_id, 'campaign_resumed', 'Calls are going out again.', 'voice_campaign', $campaign->id, [], 'info');
+            }
+
+            return;
+        }
+
+        if ($waitingFor === $reason) {
+            return;
+        }
+
+        Cache::forever($key, $reason);
+        [$summary, $severity] = $this->describeWait($campaign, $reason);
+        $this->audit->system((int) $campaign->team_id, 'campaign_waiting', $summary, 'voice_campaign', $campaign->id, ['reason' => $reason], $severity);
+    }
+
+    /** @return array{0: string, 1: 'info'|'warning'} */
+    private function describeWait(VoiceCampaign $campaign, string $reason): array
+    {
+        $hours = $campaign->calling_hours_start.'–'.$campaign->calling_hours_end;
+
+        return match ($reason) {
+            'outside_calling_hours' => [
+                "Waiting for calling hours. The leads still to call are outside {$hours} where they are, so no call goes out yet. Each lead's own time zone is used, or the campaign's when it is unknown. Calls resume on their own.",
+                'info',
+            ],
+            'daily_limit_reached' => [
+                "Waiting: today's limit of {$campaign->daily_call_limit} calls is reached. Calls resume after midnight in ".($campaign->timezone ?: 'UTC').'.',
+                'info',
+            ],
+            'insufficient_credits' => ['Waiting: no AI Calling credits left. Calls resume once credits are added.', 'warning'],
+            'global_kill_switch', 'org_kill_switch', 'feature_off' => ['Waiting: calling is switched off for now. Calls resume when it is turned back on.', 'warning'],
+            'agent_unavailable' => ['Waiting: the voice agent for this campaign is no longer available, so no calls go out. Stop the campaign and restart it with a live agent.', 'warning'],
+            'number_unavailable' => ['Waiting: the phone number for this campaign is no longer active, so no calls go out. Stop the campaign and restart it with an active number.', 'warning'],
+            default => ['Waiting before the next call.', 'info'],
+        };
     }
 }
