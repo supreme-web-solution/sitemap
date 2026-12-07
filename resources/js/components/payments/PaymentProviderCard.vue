@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { router, useForm } from '@inertiajs/vue3';
-import { Check, ChevronDown, Copy, LoaderCircle } from '@lucide/vue';
+import {
+    Check,
+    ChevronDown,
+    Copy,
+    ExternalLink,
+    Info,
+    LoaderCircle,
+} from '@lucide/vue';
 import { useClipboard } from '@vueuse/core';
 import { computed, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
@@ -25,6 +32,7 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import PaymentProviderIcon from '@/components/payments/PaymentProviderIcon.vue';
+import { paymentProviderGuides } from '@/components/payments/providerGuides';
 import { connect, disconnect, update as updatePayment } from '@/routes/payments';
 import type { PaymentProviderSummary } from '@/types';
 
@@ -43,6 +51,8 @@ const usesSecretKey = computed(
 );
 
 const formOpen = ref(false);
+const guideOpen = ref(false);
+const guide = computed(() => paymentProviderGuides[props.provider.value]);
 const { copy } = useClipboard();
 
 const form = useForm({
@@ -373,15 +383,36 @@ const credentialsError = computed(
                                 autocomplete="off"
                                 placeholder="sk_live_… or rk_live_…"
                             />
-                            <p class="text-xs text-muted-foreground">
-                                {{
-                                    isStripe
-                                        ? 'Stripe Dashboard → Developers → API keys. A restricted key works if it can write Checkout Sessions and read the account.'
-                                        : isPaystack
-                                          ? 'Paystack Dashboard → Settings → API Keys & Webhooks.'
-                                          : 'Flutterwave Dashboard → Settings → API Keys.'
-                                }}
-                            </p>
+                            <div
+                                v-if="guide"
+                                class="rounded-lg bg-muted/60 p-3 text-xs"
+                                data-test="provider-key-help"
+                            >
+                                <p class="text-muted-foreground">
+                                    {{ guide.note }}
+                                </p>
+                                <div class="mt-2 flex flex-wrap items-center gap-2">
+                                    <a
+                                        :href="guide.keyUrl"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
+                                    >
+                                        Open {{ guide.keyLabel }}
+                                        <ExternalLink class="size-3" />
+                                    </a>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        class="h-7 gap-1 px-2 text-xs"
+                                        @click="guideOpen = true"
+                                    >
+                                        <Info class="size-3.5" />
+                                        How do I get this?
+                                    </Button>
+                                </div>
+                            </div>
                             <InputError :message="form.errors.secret_key" />
                         </div>
                         <div v-if="!isFlutterwave" class="grid gap-2">
@@ -417,6 +448,36 @@ const credentialsError = computed(
                         </div>
                     </template>
                     <template v-else>
+                        <div
+                            v-if="guide"
+                            class="rounded-lg bg-muted/60 p-3 text-xs"
+                            data-test="provider-key-help"
+                        >
+                            <p class="text-muted-foreground">
+                                {{ guide.note }}
+                            </p>
+                            <div class="mt-2 flex flex-wrap items-center gap-2">
+                                <a
+                                    :href="guide.keyUrl"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
+                                >
+                                    Open {{ guide.keyLabel }}
+                                    <ExternalLink class="size-3" />
+                                </a>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    class="h-7 gap-1 px-2 text-xs"
+                                    @click="guideOpen = true"
+                                >
+                                    <Info class="size-3.5" />
+                                    How do I get this?
+                                </Button>
+                            </div>
+                        </div>
                         <div class="grid gap-2">
                             <Label :for="`${provider.value}-client`"
                                 >Client ID</Label
@@ -503,6 +564,70 @@ const credentialsError = computed(
                         </Button>
                     </DialogFooter>
                 </form>
+            </DialogScrollContent>
+        </Dialog>
+
+        <Dialog v-model:open="guideOpen">
+            <DialogScrollContent class="sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>How to get your {{ provider.label }} keys</DialogTitle>
+                    <DialogDescription>
+                        Follow these steps once. Nothing is changed until you
+                        press Verify &amp; connect.
+                    </DialogDescription>
+                </DialogHeader>
+
+                <ol
+                    v-if="guide"
+                    class="list-decimal space-y-2 pl-5 text-sm"
+                    data-test="provider-guide-steps"
+                >
+                    <li v-for="step in guide.steps" :key="step">{{ step }}</li>
+                </ol>
+
+                <div v-if="guide" class="flex flex-wrap gap-2">
+                    <Button as-child size="sm">
+                        <a
+                            :href="guide.keyUrl"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            Open {{ guide.keyLabel }}
+                            <ExternalLink class="size-3.5" />
+                        </a>
+                    </Button>
+                </div>
+
+                <div
+                    v-if="guide?.webhook"
+                    class="rounded-lg border p-3 text-sm"
+                    data-test="provider-guide-webhook"
+                >
+                    <p class="font-medium">Webhook (optional)</p>
+                    <p class="mt-1 text-muted-foreground">
+                        {{ guide.webhook.note }}
+                    </p>
+                    <a
+                        :href="guide.webhook.url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline"
+                    >
+                        Open {{ guide.webhook.label }}
+                        <ExternalLink class="size-3" />
+                    </a>
+                </div>
+
+                <DialogFooter class="sm:justify-start">
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        @click="guideOpen = false"
+                    >
+                        Close
+                    </Button>
+                </DialogFooter>
             </DialogScrollContent>
         </Dialog>
     </section>
