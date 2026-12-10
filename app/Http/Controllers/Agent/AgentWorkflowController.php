@@ -145,13 +145,15 @@ class AgentWorkflowController extends Controller
 
         $lines = ['Hi '.$name.' team,', ''];
 
-        if ($lead->rating !== null && (int) $lead->reviews_count > 0) {
+        $hasWebsite = filled($lead->website);
+
+        if ($lead->rating !== null && (float) $lead->rating >= 4.0 && (int) $lead->reviews_count > 0) {
             $lines[] = 'Your '.rtrim(rtrim(number_format((float) $lead->rating, 1), '0'), '.').'-star rating from '.number_format((int) $lead->reviews_count).' Google reviews says a lot about your work, so I took a look at how you show up online.';
             $lines[] = '';
         }
 
         if ($points !== []) {
-            $lines[] = 'A few things I noticed:';
+            $lines[] = count($points) === 1 ? 'One thing I noticed:' : 'A few things I noticed:';
             foreach ($points as $point) {
                 $lines[] = '- '.$point;
             }
@@ -159,11 +161,17 @@ class AgentWorkflowController extends Controller
         }
 
         if ($preview !== null) {
-            $lines[] = 'I built a new version of your website so you can see the difference: '.$preview;
+            $lines[] = $hasWebsite
+                ? 'I built a new version of your website so you can see the difference: '.$preview
+                : 'I built a website for you so you can see how it could look: '.$preview;
             $lines[] = '';
         }
 
-        $lines[] = 'If you like it, reply and I can walk you through it. Nothing changes on your current site unless you want it to.';
+        $lines[] = match (true) {
+            $preview !== null && $hasWebsite => 'If you like it, reply and I can walk you through it. Nothing changes on your current site unless you want it to.',
+            $preview !== null => 'If you like it, reply and I can walk you through it.',
+            default => 'If you’d like help with this, reply and I can show you what I’d suggest.',
+        };
 
         return response()->json([
             'draft' => true,

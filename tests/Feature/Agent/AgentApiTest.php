@@ -209,8 +209,8 @@ test('the pitch for a business with no website says so and invents nothing else'
         'team_id' => $this->team->id,
         'name' => 'Finch Janice M DDS',
         'website' => null,
-        'rating' => null,
-        'reviews_count' => 0,
+        'rating' => 2.5,
+        'reviews_count' => 2,
     ]);
 
     $response = agentRequest($this->plain)->postJson("/api/agent/leads/{$lead->id}/pitch")->assertOk();
@@ -218,5 +218,6 @@ test('the pitch for a business with no website says so and invents nothing else'
     expect($response->json('points'))->toHaveCount(1)
         ->and($response->json('points.0'))->toContain('couldn’t find a website for Finch Janice M DDS')
         ->and($response->json('body'))->not->toContain('rating')
+        ->and($response->json('body'))->not->toContain('current site')
         ->and($response->json('preview_url'))->toBeNull();
 });
