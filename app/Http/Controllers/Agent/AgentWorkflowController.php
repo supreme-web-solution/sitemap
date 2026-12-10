@@ -139,40 +139,78 @@ class AgentWorkflowController extends Controller
         $lead = $this->findLead($request, $lead);
         $lead->load('site');
 
-        $points = [];
-        if (blank($lead->website)) {
-            $points[] = 'I could not find a website for '.$lead->name.' on Google.';
-        } elseif (filled($lead->website_audit['error'] ?? null)) {
-            $points[] = 'I could not open your website, so I have not reviewed it.';
-        } else {
-            foreach (collect($lead->website_audit['checks'] ?? [])->where('status', 'fail')->take(3) as $check) {
-                $points[] = $check['detail'];
-            }
-        }
-
-        $lines = [
-            'Hi '.$lead->name.',',
-            '',
-            ...array_map(fn (string $point) => '- '.$point, $points),
-        ];
-
+        $name = $this->shortName($lead->name);
+        $points = $this->pitchPoints($lead, $name);
         $preview = $lead->site?->slug !== null ? route('sites.preview', $lead->site->slug) : null;
-        if ($preview !== null) {
+
+        $lines = ['Hi '.$name.' team,', ''];
+
+        if ($lead->rating !== null && (int) $lead->reviews_count > 0) {
+            $lines[] = 'Your '.rtrim(rtrim(number_format((float) $lead->rating, 1), '0'), '.').'-star rating from '.number_format((int) $lead->reviews_count).' Google reviews says a lot about your work, so I took a look at how you show up online.';
             $lines[] = '';
-            $lines[] = 'I made a new version of your website as a preview: '.$preview;
         }
 
-        $lines[] = '';
-        $lines[] = 'Reply if you would like to talk about it.';
+        if ($points !== []) {
+            $lines[] = 'A few things I noticed:';
+            foreach ($points as $point) {
+                $lines[] = '- '.$point;
+            }
+            $lines[] = '';
+        }
+
+        if ($preview !== null) {
+            $lines[] = 'I built a new version of your website so you can see the difference: '.$preview;
+            $lines[] = '';
+        }
+
+        $lines[] = 'If you like it, reply and I can walk you through it. Nothing changes on your current site unless you want it to.';
 
         return response()->json([
             'draft' => true,
             'sent' => false,
-            'subject' => 'A new website idea for '.$lead->name,
+            'business_name' => $name,
+            'subject' => $preview !== null ? 'A new website preview for '.$name : 'A quick idea for '.$name.'’s website',
             'body' => implode("\n", $lines),
             'preview_url' => $preview,
             'points' => $points,
         ]);
+    }
+
+    /**
+     * The findings a pitch can honestly point to: no website, an unreachable website, or the audit's own failed
+     * then warned checks. Nothing is added that the listing or the audit did not report.
+     *
+     * @return list<string>
+     */
+    private function pitchPoints(Lead $lead, string $name): array
+    {
+        if (blank($lead->website)) {
+            return ['I couldn’t find a website for '.$name.' on Google, so people who find you there have nowhere to learn more or book.'];
+        }
+
+        if (filled($lead->website_audit['error'] ?? null)) {
+            return ['I tried to open your website but couldn’t reach it, so I haven’t reviewed it.'];
+        }
+
+        $checks = collect($lead->website_audit['checks'] ?? []);
+
+        return $checks->where('status', 'fail')
+            ->concat($checks->where('status', 'warn'))
+            ->pluck('detail')
+            ->filter()
+            ->take(3)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The name people use for the business: a listing's tagline after a dash or bar is dropped.
+     */
+    private function shortName(string $name): string
+    {
+        $short = trim(preg_split('/\s+[-–—|]\s+/u', $name)[0] ?? $name);
+
+        return $short !== '' ? $short : $name;
     }
 
     private function token(Request $request): AgentToken
@@ -182,12 +220,12 @@ class AgentWorkflowController extends Controller
 
     private function findLead(Request $request, int $id): Lead
     {
-        return Lead::query()->where('team_id', $this->token($request)->team_id)->findOrFail($id);
+        return Lead::query()->where('team_id', $this->token($request)->team_id)->find($id) ?? abort(404, 'Not found.');
     }
 
     private function findSearch(Request $request, int $id): LeadSearch
     {
-        return LeadSearch::query()->where('team_id', $this->token($request)->team_id)->findOrFail($id);
+        return LeadSearch::query()->where('team_id', $this->token($request)->team_id)->find($id) ?? abort(404, 'Not found.');
     }
 
     /**

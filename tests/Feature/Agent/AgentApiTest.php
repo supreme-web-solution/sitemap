@@ -168,3 +168,55 @@ test('the admin revokes a key and the agent is refused', function () {
     expect($this->token->fresh()->revoked_at)->not->toBeNull();
     agentRequest($this->plain)->getJson('/api/agent/lead-searches/1')->assertUnauthorized();
 });
+
+test('a missing record says only that it was not found', function () {
+    agentRequest($this->plain)->getJson('/api/agent/lead-searches/999999')
+        ->assertNotFound()
+        ->assertJsonPath('message', 'Not found.');
+});
+
+test('the pitch uses the short business name, its real rating and the audit warnings when nothing failed', function () {
+    $lead = Lead::factory()->create([
+        'team_id' => $this->team->id,
+        'name' => 'Healing Tooth - Comprehensive Family Dentistry & Orthodontics',
+        'website' => 'https://healing-tooth.test',
+        'rating' => 5,
+        'reviews_count' => 306,
+        'website_audit' => [
+            'error' => null,
+            'score' => 85,
+            'checks' => [
+                ['key' => 'images', 'label' => 'Images', 'status' => 'warn', 'detail' => '5 of 15 images have no alt text.'],
+                ['key' => 'title', 'label' => 'Title', 'status' => 'pass', 'detail' => 'Title is set.'],
+            ],
+        ],
+    ]);
+
+    $response = agentRequest($this->plain)->postJson("/api/agent/leads/{$lead->id}/pitch")
+        ->assertOk()
+        ->assertJsonPath('business_name', 'Healing Tooth')
+        ->assertJsonPath('points', ['5 of 15 images have no alt text.'])
+        ->assertJsonPath('sent', false);
+
+    expect($response->json('body'))
+        ->toStartWith('Hi Healing Tooth team,')
+        ->toContain('Your 5-star rating from 306 Google reviews')
+        ->not->toContain('Title is set.');
+});
+
+test('the pitch for a business with no website says so and invents nothing else', function () {
+    $lead = Lead::factory()->create([
+        'team_id' => $this->team->id,
+        'name' => 'Finch Janice M DDS',
+        'website' => null,
+        'rating' => null,
+        'reviews_count' => 0,
+    ]);
+
+    $response = agentRequest($this->plain)->postJson("/api/agent/leads/{$lead->id}/pitch")->assertOk();
+
+    expect($response->json('points'))->toHaveCount(1)
+        ->and($response->json('points.0'))->toContain('couldn’t find a website for Finch Janice M DDS')
+        ->and($response->json('body'))->not->toContain('rating')
+        ->and($response->json('preview_url'))->toBeNull();
+});
