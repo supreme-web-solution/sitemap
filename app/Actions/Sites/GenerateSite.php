@@ -14,6 +14,7 @@ use App\Services\SiteBuilder\SiteBrandAssets;
 use App\Services\SiteBuilder\SiteBuildProgress;
 use App\Services\SiteBuilder\SiteContentSchema;
 use App\Services\SiteBuilder\SiteCopywriter;
+use App\Services\SiteBuilder\SiteDesignPicker;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
@@ -23,6 +24,7 @@ class GenerateSite
     public function __construct(
         protected SiteCopywriter $copywriter,
         protected SiteBrandAssets $brandAssets,
+        protected SiteDesignPicker $designPicker,
     ) {}
 
     /**
@@ -31,6 +33,11 @@ class GenerateSite
     public function handle(Lead $lead, ?SiteTemplate $template = null, ?SiteDraft $draft = null, ?int $designTemplateId = null): Site
     {
         $designTemplate = $designTemplateId ? SiteDesignTemplate::query()->find($designTemplateId) : null;
+
+        if ($designTemplate === null && $template === null && $draft === null && $lead->vibe === null && $lead->site === null) {
+            $designTemplate = $this->designPicker->pick($lead);
+        }
+
         $template ??= $designTemplate?->siteTemplate();
 
         if ($draft === null) {
