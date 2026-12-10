@@ -15,11 +15,17 @@ use Throwable;
  * Connects a Zernio phone number to Retell:
  * create SIP trunk (inbound host = Retell) -> attach the number -> import it into Retell
  * using Zernio's termination URI and digest credentials.
+ *
+ * Numbers come in two kinds: a workspace's own numbers, and shared numbers the platform admin sets
+ * up for every workspace while shared numbers are on. Customers cannot buy or add numbers then.
  */
 class VoiceNumberService
 {
     /** Marks a number as bought outright for one workspace. */
     private const PURCHASE_PREFIX = 'mapmatic-team';
+
+    /** Marks a number the platform admin bought for every workspace. */
+    private const SHARED_PREFIX = 'mapmatic-shared-';
 
     public function __construct(
         private readonly ZernioVoiceClient $zernio,
@@ -28,15 +34,20 @@ class VoiceNumberService
 
     /**
      * Free numbers this customer can pick (this app's, not used or claimed by another workspace).
+     * None while shared numbers are on: the platform provides them.
      *
      * @return list<array{e164: string, country: string}>
      */
     public function freeNumbers(int $teamId): array
     {
+        if (config('ai_calling.numbers.shared_mode')) {
+            return [];
+        }
+
         $this->requireConfigured();
         // A number another workspace paid for stays theirs, even while its setup has failed.
         $taken = VoicePhoneNumber::query()
-            ->where(fn ($q) => $q->whereIn('status', ['active', 'connecting'])->orWhere('team_id', '!=', $teamId))
+            ->where(fn ($q) => $q->whereIn('status', ['active', 'connecting'])->orWhere('team_id', '!=', $teamId)->orWhereNull('team_id'))
             ->pluck('e164')->all();
 
         return array_values(collect($this->appNumbers($teamId))
@@ -48,6 +59,7 @@ class VoiceNumberService
     /** Connect a free number; the carrier ID is looked up automatically. */
     public function connectFree(int $teamId, string $e164, ?string $label = null): VoicePhoneNumber
     {
+        $this->assertCustomersCanAddNumbers();
         $this->requireConfigured();
         $this->assertCanAdd($teamId, $e164);
 
@@ -57,6 +69,38 @@ class VoiceNumberService
         }
 
         return $this->connect($teamId, $e164, $match['id'], $label);
+    }
+
+    /**
+     * Numbers in the carrier account that are not set up in the app yet, for the admin to add as shared.
+     *
+     * @return list<array{e164: string, country: string}>
+     */
+    public function sharedFree(): array
+    {
+        $this->requireConfigured();
+        $taken = VoicePhoneNumber::query()->pluck('e164')->all();
+
+        return array_values(collect($this->appNumbers(null))
+            ->reject(fn ($n) => in_array($n['e164'], $taken, true))
+            ->map(fn ($n) => ['e164' => $n['e164'], 'country' => $n['country']])
+            ->all());
+    }
+
+    /**
+     * The platform admin sets up a number that is already in the carrier account, for every workspace.
+     */
+    public function connectShared(string $e164, ?string $label = null): VoicePhoneNumber
+    {
+        $this->requireConfigured();
+        $this->assertSharedCanAdd($e164);
+
+        $match = collect($this->appNumbers(null))->firstWhere('e164', $e164);
+        if (! $match) {
+            throw new NumberSetupException('That number is not available. Pick one from the list.');
+        }
+
+        return $this->connect(null, $e164, $match['id'], $label, null, true);
     }
 
     /** @return list<array{e164: string, locality: ?string}> */
@@ -74,32 +118,27 @@ class VoiceNumberService
      */
     public function buyAndConnect(int $teamId, string $e164, string $country, ?string $label = null, bool $another = false): VoicePhoneNumber
     {
+        $this->assertCustomersCanAddNumbers();
         $this->requireConfigured();
         if (! config('ai_calling.numbers.allow_purchase')) {
             throw new NumberSetupException('Getting new numbers is not enabled. Pick one from the list or contact support.');
         }
         $this->assertCanAdd($teamId, $e164);
-        // The carrier refuses to sell one exact number where it needs documents first.
-        if (rescue(fn () => $this->zernio->needsDocuments($country), false)) {
-            throw new NumberSetupException('Numbers in that country need an identity check first. Choose the country again and select "Start identity check".');
-        }
 
-        try {
-            $bought = $this->zernio->purchase($e164, $country, self::PURCHASE_PREFIX.$teamId.'-'.sha1($e164), $another);
-        } catch (ConnectionException $e) {
-            // No reply does not mean no sale: carry on if the number is already ours.
-            report($e);
-            $match = rescue(fn () => collect($this->appNumbers($teamId))->firstWhere('e164', $e164));
-            if (! $match) {
-                throw new NumberSetupException('Getting your number is taking longer than usual. Wait a minute, refresh this page and look under "Pick a number" before getting another one.');
-            }
-            $bought = ['id' => $match['id'], 'e164' => $e164];
-        }
-        if (isset($bought['kyc_url'])) {
-            throw new NumberSetupException('That number needs an identity check first. Please contact support to get one.');
-        }
+        return $this->purchaseAndConnect($teamId, self::PURCHASE_PREFIX.$teamId.'-', $e164, $country, $label, $another, false);
+    }
 
-        return $this->connect($teamId, $bought['e164'], $bought['id'], $label);
+    /**
+     * The platform admin buys a brand-new number for every workspace.
+     *
+     * @param  bool  $another  confirmed after the carrier reported a purchase minutes earlier
+     */
+    public function buyShared(string $e164, string $country, ?string $label = null, bool $another = false): VoicePhoneNumber
+    {
+        $this->requireConfigured();
+        $this->assertSharedCanAdd($e164);
+
+        return $this->purchaseAndConnect(null, self::SHARED_PREFIX, $e164, $country, $label, $another, true);
     }
 
     /**
@@ -121,7 +160,7 @@ class VoiceNumberService
         if (! $workingElsewhere) {
             $carrierId = (string) $number->zernio_number_id;
             // Find out whose it is before changing anything.
-            $theirs = $carrierId !== '' && $this->orderedBy((int) $number->team_id, (string) $this->zernio->intentOf($carrierId));
+            $theirs = $carrierId !== '' && $this->boughtThroughApp($number, (string) $this->zernio->intentOf($carrierId));
 
             try {
                 $this->provider->deleteNumber($number->e164);
@@ -175,6 +214,32 @@ class VoiceNumberService
         $number->forceFill(['forward_to' => $to])->save();
     }
 
+    /** Shared by a customer's own purchase and the admin's shared purchase. */
+    private function purchaseAndConnect(?int $teamId, string $intentPrefix, string $e164, string $country, ?string $label, bool $another, bool $shared): VoicePhoneNumber
+    {
+        // The carrier refuses to sell one exact number where it needs documents first.
+        if (rescue(fn () => $this->zernio->needsDocuments($country), false)) {
+            throw new NumberSetupException('Numbers in that country need an identity check first. Choose the country again and select "Start identity check".');
+        }
+
+        try {
+            $bought = $this->zernio->purchase($e164, $country, $intentPrefix.sha1($e164), $another);
+        } catch (ConnectionException $e) {
+            // No reply does not mean no sale: carry on if the number is already ours.
+            report($e);
+            $match = rescue(fn () => collect($this->appNumbers($teamId))->firstWhere('e164', $e164));
+            if (! $match) {
+                throw new NumberSetupException('Getting your number is taking longer than usual. Wait a minute, refresh this page and look under "Pick a number" before getting another one.');
+            }
+            $bought = ['id' => $match['id'], 'e164' => $e164];
+        }
+        if (isset($bought['kyc_url'])) {
+            throw new NumberSetupException('That number needs an identity check first. Please contact support to get one.');
+        }
+
+        return $this->connect($teamId, $bought['e164'], $bought['id'], $label, null, $shared);
+    }
+
     private function assertNotInUse(VoicePhoneNumber $number): void
     {
         $campaign = VoiceCampaign::query()->where('phone_number_id', $number->id)
@@ -183,26 +248,30 @@ class VoiceNumberService
             throw new NumberSetupException("{$number->e164} is used by the campaign \"{$campaign->name}\". Stop that campaign first, then remove the number.");
         }
 
-        if (VoiceCallSession::query()->where('team_id', $number->team_id)->where('from_number', $number->e164)
+        if (VoiceCallSession::query()->where('from_number', $number->e164)
             ->whereIn('status', VoiceCallSession::ACTIVE_STATUSES)->exists()) {
             throw new NumberSetupException('A call from this number is still going. Try again when it ends.');
         }
     }
 
-    /** Whether the workspace got the number through the app, which makes it theirs to give up. */
-    private function orderedBy(int $teamId, string $intent): bool
+    /** Whether the number was got through the app, which makes it ours to give up. */
+    private function boughtThroughApp(VoicePhoneNumber $number, string $intent): bool
     {
-        return str_starts_with($intent, self::PURCHASE_PREFIX.$teamId.'-')
-            || str_starts_with($intent, VoiceNumberOrderService::INTENT_PREFIX.$teamId.'-');
+        if ($number->shared) {
+            return str_starts_with($intent, self::SHARED_PREFIX);
+        }
+
+        return str_starts_with($intent, self::PURCHASE_PREFIX.$number->team_id.'-')
+            || str_starts_with($intent, VoiceNumberOrderService::INTENT_PREFIX.$number->team_id.'-');
     }
 
     /**
      * Carrier numbers that belong to this app, leaving out any registered with
-     * another workspace's identity documents.
+     * another workspace's identity documents. Null lists the admin's view: none registered by a workspace.
      *
      * @return list<array{id: string, e164: string, country: string, intent: string}>
      */
-    private function appNumbers(int $teamId): array
+    private function appNumbers(?int $teamId): array
     {
         $numbers = $this->zernio->listNumbers(
             array_values(VoicePhoneNumber::query()->whereNotNull('zernio_number_id')->pluck('zernio_number_id')->map(fn ($id) => (string) $id)->all()),
@@ -211,7 +280,8 @@ class VoiceNumberService
 
         return array_values(array_filter(
             $numbers,
-            fn (array $n) => ! str_starts_with($n['intent'], $prefix) || str_starts_with($n['intent'], $prefix.$teamId.'-'),
+            fn (array $n) => ! str_starts_with($n['intent'], $prefix)
+                || ($teamId !== null && str_starts_with($n['intent'], $prefix.$teamId.'-')),
         ));
     }
 
@@ -222,12 +292,13 @@ class VoiceNumberService
      */
     public function assertCanAdd(int $teamId, ?string $e164 = null): void
     {
-        if ($e164 !== null && VoicePhoneNumber::query()->where('e164', $e164)->where('team_id', '!=', $teamId)->exists()) {
+        if ($e164 !== null && VoicePhoneNumber::query()->where('e164', $e164)
+            ->where(fn ($q) => $q->where('team_id', '!=', $teamId)->orWhereNull('team_id'))->exists()) {
             throw new NumberSetupException('That number is already in use.');
         }
 
         // Numbers still in an identity check have a place reserved.
-        $mine = VoicePhoneNumber::query()->where('team_id', $teamId)->where('status', 'active')->where('e164', '!=', (string) $e164)->count()
+        $mine = VoicePhoneNumber::query()->ownedBy($teamId)->where('status', 'active')->where('e164', '!=', (string) $e164)->count()
             + VoiceNumberOrder::query()->where('team_id', $teamId)->open()->count();
         $limits = app(AiCallingSettings::class)->forTeam($teamId);
         if ($mine >= $limits['max_numbers']) {
@@ -241,6 +312,22 @@ class VoiceNumberService
         }
     }
 
+    /** A shared number is for everyone, so one number can only be set up once. */
+    private function assertSharedCanAdd(string $e164): void
+    {
+        if (VoicePhoneNumber::query()->where('e164', $e164)->exists()) {
+            throw new NumberSetupException('That number is already in use.');
+        }
+    }
+
+    /** Customers cannot buy or add numbers while the platform provides them. */
+    private function assertCustomersCanAddNumbers(): void
+    {
+        if (config('ai_calling.numbers.shared_mode')) {
+            throw new NumberSetupException('Shared numbers are on, so MapMatic provides the calling numbers. You do not need to get one.');
+        }
+    }
+
     private function requireConfigured(): void
     {
         if (! $this->zernio->configured() || ! $this->provider->configured()) {
@@ -248,14 +335,15 @@ class VoiceNumberService
         }
     }
 
-    public function connect(int $teamId, string $e164, string $zernioNumberId, ?string $label = null, ?string $outboundAgentId = null): VoicePhoneNumber
+    /** $teamId is null for a shared number. */
+    public function connect(?int $teamId, string $e164, string $zernioNumberId, ?string $label = null, ?string $outboundAgentId = null, bool $shared = false): VoicePhoneNumber
     {
         if (! $this->zernio->configured() || ! $this->provider->configured()) {
             throw new RuntimeException('Zernio and Retell API keys must both be configured.');
         }
 
         $number = VoicePhoneNumber::query()->updateOrCreate(
-            ['team_id' => $teamId, 'e164' => $e164],
+            ['team_id' => $teamId, 'e164' => $e164, 'shared' => $shared],
             // Importing starts the number afresh, so any forwarding it had is gone.
             ['label' => $label, 'zernio_number_id' => $zernioNumberId, 'status' => 'connecting', 'last_error' => null, 'forward_to' => null],
         );

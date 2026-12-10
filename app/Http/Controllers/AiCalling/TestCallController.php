@@ -46,7 +46,7 @@ class TestCallController extends AiCallingController
         }
 
         $agent = $this->agentQuery($currentTeam)->findOrFail((int) $data['agent_id']);
-        $number = VoicePhoneNumber::query()->where('team_id', $currentTeam->id)->findOrFail((int) $data['phone_number_id']);
+        $number = VoicePhoneNumber::query()->availableTo($currentTeam->id)->findOrFail((int) $data['phone_number_id']);
         // The agent talks as if ringing this lead, so it sounds as it will for real.
         $lead = isset($data['lead_id'])
             ? Lead::query()->where('team_id', $currentTeam->id)->with('site')->find((int) $data['lead_id'])

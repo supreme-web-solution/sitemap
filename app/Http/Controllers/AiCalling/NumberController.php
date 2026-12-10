@@ -31,7 +31,9 @@ class NumberController extends AiCallingController
     public function free(Team $currentTeam): JsonResponse
     {
         $canManage = $this->canManage($currentTeam);
-        $canBuy = (bool) config('ai_calling.numbers.allow_purchase') && $canManage;
+        // While shared numbers are on, the platform provides them: nobody in a workspace buys one.
+        $shared = (bool) config('ai_calling.numbers.shared_mode');
+        $canBuy = (bool) config('ai_calling.numbers.allow_purchase') && $canManage && ! $shared;
 
         // An approved number is connected as soon as someone looks, not only on the schedule.
         $arrived = cache()->add("ai_calling.number_orders.{$currentTeam->id}", true, 30)
@@ -40,6 +42,7 @@ class NumberController extends AiCallingController
 
         $options = [
             'can_buy' => $canBuy,
+            'shared' => $shared,
             'monthly_fee' => (float) config('ai_calling.numbers.monthly_fee_credits'),
             'rules' => $canBuy ? (object) rescue(fn () => $this->zernio->numberRules(), []) : (object) [],
             // The verification page holds personal documents, so only managers get its link.
@@ -92,6 +95,11 @@ class NumberController extends AiCallingController
     public function verify(Request $request, Team $currentTeam): Response
     {
         abort_unless($this->canManage($currentTeam), 403);
+        if (config('ai_calling.numbers.shared_mode')) {
+            $this->toast('Shared numbers are on, so MapMatic provides the calling numbers. You do not need to get one.', 'error');
+
+            return back();
+        }
         $data = $request->validate(['country' => ['required', 'alpha', 'size:2'], 'number_type' => ['required', 'in:local,national,mobile']]);
 
         try {

@@ -48,6 +48,6 @@ abstract class AiCallingController extends Controller
     /** @return Collection<int, VoicePhoneNumber> */
     protected function activeNumbers(Team $team): Collection
     {
-        return VoicePhoneNumber::query()->where('team_id', $team->id)->where('status', 'active')->get(['id', 'e164', 'label']);
+        return VoicePhoneNumber::query()->availableTo($team->id)->where('status', 'active')->get(['id', 'e164', 'label']);
     }
 }

@@ -46,6 +46,8 @@ return [
     'webhook_path' => '/webhooks/retell',
 
     'numbers' => [
+        // When on, every workspace calls from the numbers the platform admin set up. Customers cannot buy or add numbers.
+        'shared_mode' => (bool) env('AI_CALLING_SHARED_NUMBERS', false),
         // Let customers get a brand-new number from the app (billed monthly to the platform account).
         'allow_purchase' => (bool) env('AI_CALLING_ALLOW_NUMBER_PURCHASE', true),
         'max_per_organization' => (int) env('AI_CALLING_MAX_NUMBERS', 3),

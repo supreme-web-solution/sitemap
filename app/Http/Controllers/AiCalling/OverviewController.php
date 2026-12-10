@@ -39,12 +39,12 @@ class OverviewController extends AiCallingController
             'setup' => [
                 'ready' => $provider->configured() && $zernio->configured(),
                 'campaigns' => VoiceCampaign::query()->where('team_id', $currentTeam->id)->count(),
-                'numbers' => VoicePhoneNumber::query()->where('team_id', $currentTeam->id)->where('status', 'active')->count(),
+                'numbers' => VoicePhoneNumber::query()->availableTo($currentTeam->id)->where('status', 'active')->count(),
                 'agents' => $this->agentQuery($currentTeam)->where('status', 'published')->count(),
                 'credits' => $credits->unlimited($currentTeam->id) || $credits->balance($currentTeam->id) > 0,
             ],
             'leads' => $leads->counts($currentTeam),
-            'numbers' => VoicePhoneNumber::query()->where('team_id', $currentTeam->id)->latest()->get(['id', 'e164', 'label', 'status', 'forward_to']),
+            'numbers' => VoicePhoneNumber::query()->availableTo($currentTeam->id)->latest()->get(['id', 'e164', 'label', 'status', 'forward_to', 'shared']),
             'can_manage' => $this->canManage($currentTeam),
         ]);
     }

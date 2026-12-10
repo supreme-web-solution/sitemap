@@ -55,6 +55,7 @@ class CampaignController extends AiCallingController
             'campaigns' => $campaigns,
             'agents' => $this->agentQuery($currentTeam)->where('status', 'published')->get(['id', 'name', 'business_name', 'template']),
             'numbers' => $this->activeNumbers($currentTeam),
+            'sharedNumbers' => (bool) config('ai_calling.numbers.shared_mode'),
             'defaults' => config('ai_calling.defaults'),
             'timezones' => $this->timezoneChoices(),
             'preselected' => $preselected,
@@ -66,7 +67,8 @@ class CampaignController extends AiCallingController
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'agent_id' => ['required', Rule::exists('voice_agents', 'id')->where('team_id', $currentTeam->id)->where('status', 'published')],
-            'phone_number_id' => ['required', Rule::exists('voice_phone_numbers', 'id')->where('team_id', $currentTeam->id)],
+            // With shared numbers on, calls go out from the admin's numbers, so a campaign needs no number of its own.
+            'phone_number_id' => [config('ai_calling.numbers.shared_mode') ? 'nullable' : 'required', Rule::exists('voice_phone_numbers', 'id')->where(fn ($q) => config('ai_calling.numbers.shared_mode') ? $q->where('shared', true) : $q->where('team_id', $currentTeam->id)->where('shared', false))],
             'timezone' => ['required', 'timezone:all'],
             'calling_hours_start' => ['required', 'date_format:H:i'],
             'calling_hours_end' => ['required', 'date_format:H:i', 'after:calling_hours_start'],
@@ -188,7 +190,7 @@ class CampaignController extends AiCallingController
         }
         if ($campaign->phoneNumber?->status !== 'active' && ! empty($data['phone_number_id'])) {
             $campaign->phoneNumber()->associate(VoicePhoneNumber::query()
-                ->where('team_id', $team->id)->where('status', 'active')->findOrFail($data['phone_number_id']));
+                ->availableTo($team->id)->where('status', 'active')->findOrFail($data['phone_number_id']));
         }
     }
 

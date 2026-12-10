@@ -24,6 +24,8 @@ const props = defineProps<{
     } | null;
     agents: { id: number; name: string; business_name: string }[];
     numbers: { id: number; e164: string; label: string | null }[];
+    /** Shared numbers are on: calls go out from the admin's numbers, so the campaign needs none of its own. */
+    sharedNumbers?: boolean;
 }>();
 const emit = defineEmits<{ addPeople: [] }>();
 const open = defineModel<boolean>('open', { required: true });
@@ -38,7 +40,9 @@ const needsAgent = computed(
     () => props.campaign?.agent?.status !== 'published',
 );
 const needsNumber = computed(
-    () => props.campaign?.phone_number?.status !== 'active',
+    () =>
+        !props.sharedNumbers &&
+        props.campaign?.phone_number?.status !== 'active',
 );
 const nobodyLeft = computed(() => !props.campaign?.contacts_waiting);
 const blocked = computed(

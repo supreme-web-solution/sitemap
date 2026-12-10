@@ -74,6 +74,8 @@ const props = defineProps<{
         template?: string;
     }[];
     numbers: { id: number; e164: string; label: string | null }[];
+    /** Shared numbers are on: calls go out from the admin's numbers, not one chosen per campaign. */
+    sharedNumbers: boolean;
     defaults: Record<string, any>;
     timezones: { value: string; label: string; sublabel: string }[];
     /** Leads ticked on the Leads page. */
@@ -97,7 +99,7 @@ const startingZone = props.timezones.some((t) => t.value === here)
 const form = useForm({
     name: '',
     agent_id: props.agents[0]?.id ?? '',
-    phone_number_id: props.numbers[0]?.id ?? '',
+    phone_number_id: props.sharedNumbers ? null : (props.numbers[0]?.id ?? ''),
     timezone: startingZone,
     calling_hours_start: props.defaults.calling_hours_start as string,
     calling_hours_end: props.defaults.calling_hours_end as string,
@@ -423,7 +425,11 @@ const chip = (active: boolean) => [
                         /></span>
                     </button>
                 </div>
-                <div class="mt-4 max-w-md">
+                <div v-if="sharedNumbers" class="mt-4 max-w-md text-sm text-muted-foreground" data-test="shared-numbers-note">
+                    Calls go out from the numbers MapMatic provides for everyone:
+                    <span class="font-medium text-foreground">{{ numbers.map((n) => n.e164).join(', ') }}</span>.
+                </div>
+                <div v-else class="mt-4 max-w-md">
                     <div class="mb-1.5 text-sm font-medium">Calls from</div>
                     <AppSelect
                         v-model="form.phone_number_id"
@@ -795,6 +801,7 @@ const chip = (active: boolean) => [
             :campaign="restarting"
             :agents="agents"
             :numbers="numbers"
+            :shared-numbers="sharedNumbers"
             @add-people="restarting && addPeople(restarting)"
         />
         <TestCallDialog

@@ -21,6 +21,8 @@ const props = defineProps<{
         label: string | null;
         status: string;
         forward_to: string | null;
+        /** Set up by the platform admin for everyone: the workspace can see it but not change it. */
+        shared?: boolean;
     };
     /** Owners and admins of the workspace. */
     canManage: boolean;

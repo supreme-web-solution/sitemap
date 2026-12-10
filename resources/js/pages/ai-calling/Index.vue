@@ -65,6 +65,7 @@ const props = defineProps<{
         label: string | null;
         status: string;
         forward_to: string | null;
+        shared?: boolean;
     }[];
     leads: { callable: number; no_email: number; with_preview: number; bad_number: number };
     /** Owners and admins of the workspace. */
@@ -397,7 +398,7 @@ const statCards = [
                         v-for="n in numbers"
                         :key="n.id"
                         :number="n"
-                        :can-manage="can_manage"
+                        :can-manage="can_manage && !n.shared"
                     />
                 </ul>
                 <!-- Until a number is ready the picker sits in the first setup step instead. -->

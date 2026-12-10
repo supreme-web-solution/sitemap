@@ -21,6 +21,7 @@ class VoiceCallScheduler
     public function __construct(
         private readonly VoiceComplianceGate $gate,
         private readonly VoiceAudit $audit,
+        private readonly VoiceNumberPicker $numbers,
     ) {}
 
     /** @return array{queued: int, blocked: int, deferred: int} */
@@ -107,7 +108,7 @@ class VoiceCallScheduler
             return $stats;
         }
 
-        if (! $campaign->phoneNumber || $campaign->phoneNumber->status !== 'active') {
+        if (! $this->numbers->ready($campaign)) {
             $this->reportWait($campaign, 0, 'number_unavailable');
 
             return $stats;
@@ -178,6 +179,15 @@ class VoiceCallScheduler
                 continue;
             }
 
+            // Shared numbers have daily limits: when every one is used up for today, the calls wait for tomorrow.
+            $number = $this->numbers->forCall($campaign, $contact->phone_e164);
+            if (! $number) {
+                $stats['deferred']++;
+                $waitReason = 'number_daily_limit_reached';
+
+                break;
+            }
+
             $attempt = $cc->attempts + 1;
             // A call cancelled before it was dialed (campaign paused or stopped, a stop switch...) has
             // used up its key without using up the attempt, so the next one takes a new key.
@@ -193,7 +203,7 @@ class VoiceCallScheduler
                     'agent_id' => $campaign->agent_id,
                     'agent_version' => $campaign->agent->version,
                     'provider' => 'retell',
-                    'from_number' => $campaign->phoneNumber->e164,
+                    'from_number' => $number->e164,
                     'to_number' => $contact->phone_e164,
                     'status' => 'queued',
                     'attempt_number' => $attempt,
@@ -259,6 +269,7 @@ class VoiceCallScheduler
                 "Waiting: today's limit of {$campaign->daily_call_limit} calls is reached. Calls resume after midnight in ".($campaign->timezone ?: 'UTC').'.',
                 'info',
             ],
+            'number_daily_limit_reached' => ['Waiting: the shared calling numbers have reached their daily call limit. Calls resume tomorrow.', 'info'],
             'insufficient_credits' => ['Waiting: no AI Calling credits left. Calls resume once credits are added.', 'warning'],
             'global_kill_switch', 'org_kill_switch', 'feature_off' => ['Waiting: calling is switched off for now. Calls resume when it is turned back on.', 'warning'],
             'agent_unavailable' => ['Waiting: the voice agent for this campaign is no longer available, so no calls go out. Stop the campaign and restart it with a live agent.', 'warning'],

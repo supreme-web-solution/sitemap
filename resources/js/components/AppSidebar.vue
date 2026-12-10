@@ -300,6 +300,7 @@ const adminItems: NavItem[] = [
     { title: 'Overview', href: adminDashboard().url, icon: ShieldCheck, exact: true },
     { title: 'AI credits', href: adminAiCredits().url, icon: CircleAlert },
     { title: 'AI Calling', href: adminAiCalling().url, icon: PhoneCall },
+    { title: 'Calling numbers', href: '/admin/ai-calling/numbers', icon: PhoneCall },
     {
         title: 'Cloudflare hostnames',
         href: adminCloudflareHostnames().url,

@@ -18,7 +18,7 @@ class ChargeVoiceNumberFees extends Command
     public function handle(VoiceCredits $credits): int
     {
         $charged = 0;
-        VoicePhoneNumber::query()->where('status', 'active')->chunkById(200, function ($numbers) use ($credits, &$charged) {
+        VoicePhoneNumber::query()->where('status', 'active')->where('shared', false)->chunkById(200, function ($numbers) use ($credits, &$charged) {
             foreach ($numbers as $number) {
                 $charged += $credits->chargeNumberFee($number) > 0 ? 1 : 0;
             }

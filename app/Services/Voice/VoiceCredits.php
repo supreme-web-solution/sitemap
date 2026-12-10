@@ -19,7 +19,8 @@ class VoiceCredits
     {
         $fee = (float) config('ai_calling.numbers.monthly_fee_credits');
         $org = (int) $number->team_id;
-        if ($fee <= 0 || $this->unlimited($org) || ($number->fee_charged_at && $number->fee_charged_at->gt(now()->subMonth()))) {
+        // Shared numbers belong to the platform, so no workspace is billed for them.
+        if ($number->shared || $fee <= 0 || $this->unlimited($org) || ($number->fee_charged_at && $number->fee_charged_at->gt(now()->subMonth()))) {
             return 0.0;
         }
 

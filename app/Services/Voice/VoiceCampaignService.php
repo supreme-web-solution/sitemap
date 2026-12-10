@@ -93,8 +93,10 @@ class VoiceCampaignService
                 ? 'This voice agent was deleted. Choose another one.'
                 : 'Publish the voice agent first.';
         }
-        if ($campaign->phoneNumber?->status !== 'active') {
-            $problems[] = 'Connect an active phone number.';
+        if (! app(VoiceNumberPicker::class)->ready($campaign)) {
+            $problems[] = app(VoiceNumberPicker::class)->shared()
+                ? 'Shared calling numbers are not set up yet. Ask your admin to add one.'
+                : 'Connect an active phone number.';
         }
         if (! $campaign->campaignContacts()->exists()) {
             $problems[] = 'Add people to call.';

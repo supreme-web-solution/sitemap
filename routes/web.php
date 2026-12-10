@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminAiCallingCreditsController;
+use App\Http\Controllers\Admin\AdminAiCallingNumbersController;
 use App\Http\Controllers\Admin\AdminAiCallingSettingsController;
 use App\Http\Controllers\Admin\AdminAiCreditsController;
 use App\Http\Controllers\Admin\AdminCloudflareHostnameController;
@@ -218,6 +219,13 @@ Route::prefix('admin')
         Route::put('ai-calling/workspaces/{team:id}', [AdminAiCallingSettingsController::class, 'updateWorkspace'])->name('ai-calling.workspaces.update');
         Route::get('ai-calling/credits', [AdminAiCallingCreditsController::class, 'index'])->name('ai-calling.credits');
         Route::post('ai-calling/credits', [AdminAiCallingCreditsController::class, 'grant'])->name('ai-calling.credits.store');
+        Route::get('ai-calling/numbers', [AdminAiCallingNumbersController::class, 'index'])->name('ai-calling.numbers');
+        Route::put('ai-calling/numbers/shared', [AdminAiCallingNumbersController::class, 'toggle'])->name('ai-calling.numbers.shared');
+        Route::get('ai-calling/numbers/search', [AdminAiCallingNumbersController::class, 'search'])->name('ai-calling.numbers.search');
+        Route::post('ai-calling/numbers/connect', [AdminAiCallingNumbersController::class, 'connect'])->name('ai-calling.numbers.connect');
+        Route::post('ai-calling/numbers/buy', [AdminAiCallingNumbersController::class, 'buy'])->name('ai-calling.numbers.buy');
+        Route::patch('ai-calling/numbers/{number}/daily-limit', [AdminAiCallingNumbersController::class, 'dailyLimit'])->whereNumber('number')->name('ai-calling.numbers.daily-limit');
+        Route::delete('ai-calling/numbers/{number}', [AdminAiCallingNumbersController::class, 'destroy'])->whereNumber('number')->name('ai-calling.numbers.destroy');
 
         Route::get('cloudflare-hostnames', [AdminCloudflareHostnameController::class, 'index'])->name('cloudflare-hostnames');
         Route::delete('cloudflare-hostnames/{hostnameId}', [AdminCloudflareHostnameController::class, 'destroy'])->name('cloudflare-hostnames.destroy');
