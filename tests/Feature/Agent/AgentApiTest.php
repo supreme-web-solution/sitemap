@@ -173,6 +173,15 @@ test('the admin revokes a key and the agent is refused', function () {
     agentRequest($this->plain)->getJson('/api/agent/lead-searches/1')->assertUnauthorized();
 });
 
+test('the admin deletes only a revoked key', function () {
+    $this->actingAs($this->admin)->delete(route('admin.agent-tokens.destroy', $this->token))->assertRedirect();
+    expect($this->token->fresh())->not->toBeNull();
+
+    $this->token->forceFill(['revoked_at' => now()])->save();
+    $this->actingAs($this->admin)->delete(route('admin.agent-tokens.destroy', $this->token))->assertRedirect();
+    expect($this->token->fresh())->toBeNull();
+});
+
 test('a missing record says only that it was not found', function () {
     agentRequest($this->plain)->getJson('/api/agent/lead-searches/999999')
         ->assertNotFound()

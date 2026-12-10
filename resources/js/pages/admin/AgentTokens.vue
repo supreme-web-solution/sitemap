@@ -81,6 +81,11 @@ function revoke(token: AgentKeyRow) {
     router.delete(`/admin/agent-tokens/${token.id}`, { preserveScroll: true });
 }
 
+function remove(token: AgentKeyRow) {
+    if (!confirm(`Delete "${token.name}" from the list? This can't be undone.`)) return;
+    router.delete(`/admin/agent-tokens/${token.id}/delete`, { preserveScroll: true });
+}
+
 const field = 'h-9 w-full rounded-lg border bg-background px-3 text-sm';
 </script>
 
@@ -176,6 +181,16 @@ const field = 'h-9 w-full rounded-lg border bg-background px-3 text-sm';
                         @click="revoke(token)"
                     >
                         Revoke
+                    </Button>
+                    <Button
+                        v-else
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        class="text-destructive"
+                        @click="remove(token)"
+                    >
+                        Delete
                     </Button>
                 </li>
             </ul>

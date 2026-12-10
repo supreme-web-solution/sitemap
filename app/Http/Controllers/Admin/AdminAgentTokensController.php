@@ -89,4 +89,22 @@ class AdminAgentTokensController extends Controller
 
         return back();
     }
+
+    /**
+     * Delete a revoked key from the list. An active key must be revoked first, so a key in use is never removed by accident.
+     */
+    public function destroy(AgentToken $agentToken): RedirectResponse
+    {
+        if ($agentToken->revoked_at === null) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => "Revoke {$agentToken->name} before deleting it."]);
+
+            return back();
+        }
+
+        $agentToken->delete();
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => "{$agentToken->name} is deleted."]);
+
+        return back();
+    }
 }

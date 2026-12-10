@@ -223,6 +223,7 @@ Route::prefix('admin')
         Route::get('agent-tokens', [AdminAgentTokensController::class, 'index'])->name('agent-tokens.index');
         Route::post('agent-tokens', [AdminAgentTokensController::class, 'store'])->name('agent-tokens.store');
         Route::delete('agent-tokens/{agentToken}', [AdminAgentTokensController::class, 'revoke'])->whereNumber('agentToken')->name('agent-tokens.revoke');
+        Route::delete('agent-tokens/{agentToken}/delete', [AdminAgentTokensController::class, 'destroy'])->whereNumber('agentToken')->name('agent-tokens.destroy');
         Route::get('ai-calling/numbers', [AdminAiCallingNumbersController::class, 'index'])->name('ai-calling.numbers');
         Route::put('ai-calling/numbers/shared', [AdminAiCallingNumbersController::class, 'toggle'])->name('ai-calling.numbers.shared');
         Route::get('ai-calling/numbers/search', [AdminAiCallingNumbersController::class, 'search'])->name('ai-calling.numbers.search');
