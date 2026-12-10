@@ -145,9 +145,13 @@ test('the pitch is a draft built from facts, with the preview link, and nothing 
         ->assertJsonPath('draft', true)
         ->assertJsonPath('sent', false)
         ->assertJsonPath('points.0', 'The site does not use HTTPS.')
-        ->assertJsonPath('preview_url', fn ($url) => str_ends_with($url, '/austin-smile-preview'));
+        ->assertJsonPath('preview_url', fn ($url) => str_ends_with($url, '/austin-smile-preview'))
+        ->assertJsonPath('hero.headline', $site->content['headline'])
+        ->assertJsonPath('hero.accent', $site->content['accent']);
 
-    expect($site->exists)->toBeTrue();
+    agentRequest($this->plain)->getJson("/api/agent/leads/{$lead->id}")
+        ->assertOk()
+        ->assertJsonPath('site.hero.headline', $site->content['headline']);
 });
 
 test('the admin issues a key once, and a non-admin cannot', function () {

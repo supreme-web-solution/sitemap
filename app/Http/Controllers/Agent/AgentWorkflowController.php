@@ -180,6 +180,7 @@ class AgentWorkflowController extends Controller
             'subject' => $preview !== null ? 'A new website preview for '.$name : 'A quick idea for '.$name.'’s website',
             'body' => implode("\n", $lines),
             'preview_url' => $preview,
+            'hero' => $preview !== null ? $this->siteHero($lead) : null,
             'points' => $points,
         ]);
     }
@@ -294,7 +295,26 @@ class AgentWorkflowController extends Controller
                 'status' => $lead->site_generation_status?->value,
                 'error' => $lead->site_generation_error,
                 'preview_url' => $preview,
+                'hero' => $preview !== null ? $this->siteHero($lead) : null,
             ],
+        ];
+    }
+
+    /**
+     * What the built site's hero section shows, so an agent can draw a small preview card of it.
+     *
+     * @return array{headline: string|null, tagline: string|null, cta_label: string|null, accent: string|null, image_url: string|null}
+     */
+    private function siteHero(Lead $lead): array
+    {
+        $content = $lead->site?->content ?? [];
+
+        return [
+            'headline' => $content['headline'] ?? null,
+            'tagline' => $content['tagline'] ?? null,
+            'cta_label' => $content['cta_label'] ?? null,
+            'accent' => $content['accent'] ?? null,
+            'image_url' => $lead->photoUrls()[0] ?? null,
         ];
     }
 }
