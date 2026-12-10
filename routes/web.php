@@ -224,6 +224,7 @@ Route::prefix('admin')
         Route::get('ai-calling/numbers/search', [AdminAiCallingNumbersController::class, 'search'])->name('ai-calling.numbers.search');
         Route::post('ai-calling/numbers/connect', [AdminAiCallingNumbersController::class, 'connect'])->name('ai-calling.numbers.connect');
         Route::post('ai-calling/numbers/buy', [AdminAiCallingNumbersController::class, 'buy'])->name('ai-calling.numbers.buy');
+        Route::post('ai-calling/numbers/{number}/retry', [AdminAiCallingNumbersController::class, 'retry'])->whereNumber('number')->name('ai-calling.numbers.retry');
         Route::patch('ai-calling/numbers/{number}/daily-limit', [AdminAiCallingNumbersController::class, 'dailyLimit'])->whereNumber('number')->name('ai-calling.numbers.daily-limit');
         Route::delete('ai-calling/numbers/{number}', [AdminAiCallingNumbersController::class, 'destroy'])->whereNumber('number')->name('ai-calling.numbers.destroy');
 

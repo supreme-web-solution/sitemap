@@ -12,6 +12,8 @@ use App\Models\VoiceUsageLedger;
 use App\Services\Voice\NumberSetupException;
 use App\Services\Voice\VoiceCallScheduler;
 use App\Services\Voice\VoiceNumberService;
+use App\Services\Voice\VoiceProviderInterface;
+use App\Services\Voice\ZernioVoiceClient;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
@@ -153,3 +155,33 @@ function VoiceAuditLogCount(string $reason): int
         ->where('meta->reason', $reason)
         ->count();
 }
+
+test('a shared number that is already set up cannot be retried', function () {
+    $this->mock(VoiceProviderInterface::class, fn ($mock) => $mock->shouldReceive('configured')->andReturn(true));
+    $this->mock(ZernioVoiceClient::class, fn ($mock) => $mock->shouldReceive('configured')->andReturn(true));
+    $number = sharedNumber('+15125550303');
+
+    expect(fn () => app(VoiceNumberService::class)->retryShared($number))
+        ->toThrow(NumberSetupException::class, 'already set up');
+});
+
+test('a number still in WhatsApp verification keeps its row and asks for a retry', function () {
+    $this->mock(ZernioVoiceClient::class, function ($mock) {
+        $mock->shouldReceive('configured')->andReturn(true);
+        $mock->shouldReceive('listNumbers')->andReturn([['id' => 'zn_304', 'e164' => '+15125550304', 'country' => 'US', 'intent' => '']]);
+        $mock->shouldReceive('disableCalling')->andThrow(new RuntimeException('Zernio attach number failed (409): {"error":"This number is mid WhatsApp verification"}'));
+    });
+    $this->mock(VoiceProviderInterface::class, fn ($mock) => $mock->shouldReceive('configured')->andReturn(true));
+
+    $number = null;
+    try {
+        app(VoiceNumberService::class)->connectShared('+15125550304', null);
+    } catch (NumberSetupException $e) {
+        expect($e->getMessage())->toContain('Try again');
+    }
+
+    $record = VoicePhoneNumber::query()->where('e164', '+15125550304')->first();
+    expect($record)->not->toBeNull()
+        ->and($record->status)->toBe('error')
+        ->and($record->shared)->toBeTrue();
+});

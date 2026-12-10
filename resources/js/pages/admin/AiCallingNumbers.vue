@@ -72,6 +72,16 @@ function saveLimit(number: SharedNumber) {
     );
 }
 
+const retrying = ref<number | null>(null);
+
+function retry(number: SharedNumber) {
+    retrying.value = number.id;
+    router.post(`${base}/${number.id}/retry`, {}, {
+        preserveScroll: true,
+        onFinish: () => (retrying.value = null),
+    });
+}
+
 function remove(number: SharedNumber) {
     if (
         !confirm(
@@ -244,6 +254,10 @@ const statusLabel = (status: string) =>
                             Save
                         </Button>
                     </div>
+
+                    <Button v-if="number.status === 'error'" type="button" size="sm" :disabled="retrying !== null" @click="retry(number)">
+                        {{ retrying === number.id ? 'Setting up…' : 'Try again' }}
+                    </Button>
 
                     <Button type="button" size="sm" variant="ghost" class="text-destructive" @click="remove(number)">
                         Remove

@@ -117,6 +117,14 @@ class AdminAiCallingNumbersController extends Controller
         );
     }
 
+    /** Try a shared number again after its setup failed. */
+    public function retry(int $number, VoiceNumberService $numbers): RedirectResponse
+    {
+        $record = VoicePhoneNumber::query()->shared()->findOrFail($number);
+
+        return $this->setUp(fn () => $numbers->retryShared($record), "{$record->e164} is set up and ready.");
+    }
+
     /** How many calls one shared number may place a day. Empty or 0 = no limit. */
     public function dailyLimit(Request $request, int $number): RedirectResponse
     {

@@ -312,6 +312,33 @@ class VoiceNumberService
         }
     }
 
+    /**
+     * Try a shared number again after its setup failed. The number is already in the carrier account,
+     * so this only repeats the connection, and the row is updated rather than duplicated.
+     */
+    public function retryShared(VoicePhoneNumber $number): VoicePhoneNumber
+    {
+        $this->requireConfigured();
+        if (! $number->shared || $number->status !== 'error') {
+            throw new NumberSetupException('This number is already set up.');
+        }
+        if (blank($number->zernio_number_id)) {
+            throw new NumberSetupException('Pick the number again from the list.');
+        }
+
+        return $this->connect(null, $number->e164, (string) $number->zernio_number_id, $number->label, null, true);
+    }
+
+    /** The carrier's reason in plain words when it is one we know, otherwise null. */
+    private function carrierErrorMessage(Throwable $e): ?string
+    {
+        if (str_contains($e->getMessage(), 'WhatsApp verification') || str_contains($e->getMessage(), 'invalid_resource_state')) {
+            return 'This number is still being verified by another service, such as WhatsApp. Wait a few minutes, then press Try again.';
+        }
+
+        return null;
+    }
+
     /** A shared number is for everyone, so one number can only be set up once. */
     private function assertSharedCanAdd(string $e164): void
     {
@@ -363,11 +390,11 @@ class VoiceNumberService
             if ($attached) {
                 rescue(fn () => $this->zernio->detachNumberFromTrunk($zernioNumberId));
             }
-            $number->forceFill(['status' => 'error', 'last_error' => mb_substr($e->getMessage(), 0, 500)])->save();
+            $friendly = $this->carrierErrorMessage($e);
+            $number->forceFill(['status' => 'error', 'last_error' => $friendly ?? mb_substr($e->getMessage(), 0, 500)])->save();
 
-            // The carrier is still verifying this number with another service: it clears by itself, so say so.
-            if (str_contains($e->getMessage(), 'WhatsApp verification') || str_contains($e->getMessage(), 'invalid_resource_state')) {
-                throw new NumberSetupException('This number is still being verified by another service, such as WhatsApp. Wait about 10 minutes and try again, or choose another number.', previous: $e);
+            if ($friendly !== null) {
+                throw new NumberSetupException($friendly, previous: $e);
             }
 
             throw $e;
