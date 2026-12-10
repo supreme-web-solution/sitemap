@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+import AppSelect from '@/components/ai-calling/AppSelect.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { dashboard as adminDashboard } from '@/routes/admin';
 import { settings } from '@/routes/admin/ai-calling';
+import { aiCallingCountries } from '@/lib/aiCallingCountries';
 
 interface SharedNumber {
     id: number;
@@ -190,7 +192,11 @@ const statusLabel = (status: string) =>
                 </Button>
             </div>
             <p v-if="!sharedMode && !canTurnOn" class="mt-3 text-xs text-muted-foreground">
-                Add at least one number below first.
+                {{
+                    numbers.length
+                        ? 'None of your numbers is ready yet. Fix or remove the one below first.'
+                        : 'Add at least one number below first.'
+                }}
             </p>
         </section>
 
@@ -270,7 +276,11 @@ const statusLabel = (status: string) =>
                 <div class="flex flex-wrap items-end gap-2">
                     <div class="grid gap-1">
                         <Label for="country">Country</Label>
-                        <Input id="country" v-model="searchCountry" maxlength="2" class="h-9 w-20 uppercase" />
+                        <AppSelect id="country" v-model="searchCountry" aria-label="Country" class="h-9 w-48 rounded-lg border bg-background px-3 text-sm">
+                            <option v-for="c in aiCallingCountries" :key="c.code" :value="c.code">
+                                {{ c.name }}
+                            </option>
+                        </AppSelect>
                     </div>
                     <div class="grid gap-1">
                         <Label for="area">Area code (optional)</Label>

@@ -4,23 +4,14 @@ import { computed, onMounted, ref, watch } from 'vue';
 import AppSelect from '@/components/ai-calling/AppSelect.vue';
 import StatusPill from '@/components/ai-calling/StatusPill.vue';
 import { Button } from '@/components/ui/button';
+import { aiCallingCountries } from '@/lib/aiCallingCountries';
 import { useAiCallingUrl } from '@/lib/aiCalling';
 import { jsonRequest } from '@/lib/jsonRequest';
 import { Phone, Search, ShieldCheck } from '@lucide/vue';
 
 const props = defineProps<{ disabled?: boolean }>();
 
-const countries = [
-    { code: 'US', name: 'United States' },
-    { code: 'GB', name: 'United Kingdom' },
-    { code: 'CA', name: 'Canada' },
-    { code: 'AU', name: 'Australia' },
-    { code: 'IE', name: 'Ireland' },
-    { code: 'DE', name: 'Germany' },
-    { code: 'FR', name: 'France' },
-    { code: 'ES', name: 'Spain' },
-    { code: 'NZ', name: 'New Zealand' },
-];
+const countries = aiCallingCountries;
 
 interface Found {
     e164: string;

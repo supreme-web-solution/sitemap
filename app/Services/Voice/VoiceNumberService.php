@@ -364,6 +364,12 @@ class VoiceNumberService
                 rescue(fn () => $this->zernio->detachNumberFromTrunk($zernioNumberId));
             }
             $number->forceFill(['status' => 'error', 'last_error' => mb_substr($e->getMessage(), 0, 500)])->save();
+
+            // The carrier is still verifying this number with another service: it clears by itself, so say so.
+            if (str_contains($e->getMessage(), 'WhatsApp verification') || str_contains($e->getMessage(), 'invalid_resource_state')) {
+                throw new NumberSetupException('This number is still being verified by another service, such as WhatsApp. Wait about 10 minutes and try again, or choose another number.', previous: $e);
+            }
+
             throw $e;
         }
 
