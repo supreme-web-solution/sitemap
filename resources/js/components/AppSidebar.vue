@@ -301,6 +301,7 @@ const adminItems: NavItem[] = [
     { title: 'AI credits', href: adminAiCredits().url, icon: CircleAlert },
     { title: 'AI Calling', href: adminAiCalling().url, icon: PhoneCall },
     { title: 'Calling numbers', href: '/admin/ai-calling/numbers', icon: PhoneCall },
+    { title: 'Agent API', href: '/admin/agent-tokens', icon: PhoneCall },
     {
         title: 'Cloudflare hostnames',
         href: adminCloudflareHostnames().url,

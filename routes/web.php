@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminAgentTokensController;
 use App\Http\Controllers\Admin\AdminAiCallingCreditsController;
 use App\Http\Controllers\Admin\AdminAiCallingNumbersController;
 use App\Http\Controllers\Admin\AdminAiCallingSettingsController;
@@ -219,6 +220,9 @@ Route::prefix('admin')
         Route::put('ai-calling/workspaces/{team:id}', [AdminAiCallingSettingsController::class, 'updateWorkspace'])->name('ai-calling.workspaces.update');
         Route::get('ai-calling/credits', [AdminAiCallingCreditsController::class, 'index'])->name('ai-calling.credits');
         Route::post('ai-calling/credits', [AdminAiCallingCreditsController::class, 'grant'])->name('ai-calling.credits.store');
+        Route::get('agent-tokens', [AdminAgentTokensController::class, 'index'])->name('agent-tokens.index');
+        Route::post('agent-tokens', [AdminAgentTokensController::class, 'store'])->name('agent-tokens.store');
+        Route::delete('agent-tokens/{agentToken}', [AdminAgentTokensController::class, 'revoke'])->whereNumber('agentToken')->name('agent-tokens.revoke');
         Route::get('ai-calling/numbers', [AdminAiCallingNumbersController::class, 'index'])->name('ai-calling.numbers');
         Route::put('ai-calling/numbers/shared', [AdminAiCallingNumbersController::class, 'toggle'])->name('ai-calling.numbers.shared');
         Route::get('ai-calling/numbers/search', [AdminAiCallingNumbersController::class, 'search'])->name('ai-calling.numbers.search');
