@@ -127,3 +127,26 @@ test('an admin sees accounts and can set a workspace plan and add credits', func
     $this->actingAs($user)->get(aiCallingUrl($user, '/credits'))
         ->assertInertia(fn (Assert $page) => $page->where('usage.balance', 250)->where('usage.unlimited', true));
 });
+
+test('a typed search finds an account that is on, even while the switched-off filter is set', function () {
+    $on = User::factory()->create(['name' => 'Still On Person', 'email' => 'still.on@example.test', 'ai_calling_disabled' => false]);
+    User::factory()->create(['name' => 'Off Person', 'email' => 'off.person@example.test', 'ai_calling_disabled' => true]);
+
+    $this->actingAs($this->admin)->get(route('admin.ai-calling.settings', ['q' => 'still.on@example.test', 'only' => 'off']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('accounts.total', 1)
+            ->where('accounts.data.0.email', $on->email)
+            ->where('accounts.data.0.enabled', true));
+});
+
+test('the switched-off filter still lists only switched-off accounts when nothing is searched', function () {
+    User::factory()->create(['email' => 'on.only@example.test', 'ai_calling_disabled' => false]);
+    $off = User::factory()->create(['email' => 'off.only@example.test', 'ai_calling_disabled' => true]);
+
+    $this->actingAs($this->admin)->get(route('admin.ai-calling.settings', ['only' => 'off']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('accounts.total', 1)
+            ->where('accounts.data.0.email', $off->email));
+});

@@ -26,7 +26,8 @@ class AdminAiCallingSettingsController extends Controller
     public function index(Request $request, AiCallingSettings $settings, VoiceCredits $credits, VoiceProviderInterface $provider, ZernioVoiceClient $zernio): Response
     {
         $search = trim((string) $request->query('q', ''));
-        $only = $request->query('only') === 'off' ? 'off' : 'all';
+        // A typed search looks through every account, on or off, so the filter only applies to browsing.
+        $only = $search === '' && $request->query('only') === 'off' ? 'off' : 'all';
 
         $accounts = $this->matchingAccounts($search, $only)
             ->with('ownedTeams')
@@ -155,7 +156,7 @@ class AdminAiCallingSettingsController extends Controller
             ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q
                 ->where('name', 'like', "%{$search}%")
                 ->orWhere('email', 'like', "%{$search}%")))
-            ->when($only === 'off', fn (Builder $q) => $q->where('ai_calling_disabled', true));
+            ->when($search === '' && $only === 'off', fn (Builder $q) => $q->where('ai_calling_disabled', true));
     }
 
     public function updateWorkspace(Request $request, Team $team): RedirectResponse

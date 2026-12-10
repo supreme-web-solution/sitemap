@@ -191,7 +191,7 @@ function find(only: 'all' | 'off' = props.only) {
         settingsPage.url(),
         {
             ...(search.value ? { q: search.value } : {}),
-            ...(only === 'off' ? { only } : {}),
+            ...(only === 'off' && !search.value ? { only } : {}),
         },
         { preserveScroll: true, preserveState: true },
     );
@@ -379,7 +379,7 @@ const field = 'h-9 rounded-md border bg-background px-3 text-sm';
                         including every workspace it owns.
                     </p>
                 </div>
-                <form class="flex flex-wrap gap-2" @submit.prevent="find()">
+                <form class="flex flex-wrap gap-2" @submit.prevent="find('all')">
                     <input
                         v-model="search"
                         type="search"
@@ -398,8 +398,10 @@ const field = 'h-9 rounded-md border bg-background px-3 text-sm';
                     <Button
                         type="button"
                         :variant="only === 'off' ? 'default' : 'outline'"
+                        :disabled="!!q"
+                        :title="q ? 'Clear the search to list only switched-off accounts' : undefined"
                         @click="find('off')"
-                        >Switched off ({{ off_count }})</Button
+                        >Only switched off ({{ off_count }})</Button
                     >
                 </form>
             </header>
@@ -442,10 +444,32 @@ const field = 'h-9 rounded-md border bg-background px-3 text-sm';
             </div>
 
             <p
+                class="border-b px-5 py-2 text-sm text-muted-foreground"
+                data-test="account-list-status"
+            >
+                <template v-if="q">
+                    Searching all accounts, on and off, for “{{ q }}”.
+                    <button
+                        type="button"
+                        class="text-primary underline underline-offset-4"
+                        @click="search = ''; find('all')"
+                    >
+                        Clear search
+                    </button>
+                </template>
+                <template v-else-if="only === 'off'">
+                    Showing only accounts with AI Calling switched off.
+                </template>
+                <template v-else>
+                    Showing all accounts. Each row shows whether AI Calling is on or off.
+                </template>
+            </p>
+
+            <p
                 v-if="!accounts.data.length"
                 class="p-6 text-center text-sm text-muted-foreground"
             >
-                No accounts found.
+                {{ q ? 'No account matches that search.' : only === 'off' ? 'No accounts have AI Calling switched off.' : 'No accounts yet.' }}
             </p>
             <div
                 v-else
