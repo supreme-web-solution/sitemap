@@ -491,6 +491,9 @@
     @if (! empty($sectionCss))
         <style>{!! $sectionCss !!}</style>
     @endif
+    @if (! empty($imageFocusCss))
+        <style data-image-focus>{!! $imageFocusCss !!}</style>
+    @endif
     @if (! empty($thumbnail))
         <style>
             /* Card preview: one desktop hero screen, not a full-page 100vh layout. */

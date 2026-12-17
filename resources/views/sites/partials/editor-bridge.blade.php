@@ -127,6 +127,24 @@
             root.querySelector?.('.hero-image[data-edit-image], [data-section="hero"] [data-edit-image="photo"]')
             || document.querySelector('.hero-image[data-edit-image]');
 
+        // The panel needs the photo on this page's banner, which differs between pages.
+        const heroPhotoDetails = () => {
+            const image = heroPhotoEl();
+
+            if (! image || image.tagName !== 'IMG') {
+                return null;
+            }
+
+            return {
+                slot: image.dataset.editImage || 'photo',
+                index: image.dataset.editIndex === '' || image.dataset.editIndex == null
+                    ? null
+                    : Number(image.dataset.editIndex),
+                label: image.dataset.editLabel || 'Hero photo',
+                src: image.getAttribute('src') || '',
+            };
+        };
+
         const placeChrome = (section) => {
             if (! section || ! isEditing() || active || overlay) {
                 chrome.classList.remove('is-visible');
@@ -773,6 +791,7 @@
             path: window.location.pathname,
             page: @json($page['path'] ?? ''),
             title: document.title,
+            hero: heroPhotoDetails(),
             sections: sections().map((item) => ({ key: item.dataset.section, label: item.dataset.sectionLabel || item.dataset.section })),
         });
         reportInView();

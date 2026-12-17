@@ -118,7 +118,7 @@ class SiteController extends Controller
     {
         $primaryDomain = $site->primaryDomain();
         $site->load('pitchVideo', 'assistant');
-        $site->load('lead:id,name,category,city,phone,email,website,description,notes,opening_hours,photo_url,photo_paths,logo_path,site_generation_status,reviews_count,reviews_fetched_at,reviews_fetch_status,reviews_fetch_error');
+        $site->load('lead:id,name,category,city,phone,email,website,description,notes,opening_hours,photo_url,photo_paths,listing_photo_urls,logo_path,site_generation_status,reviews_count,reviews_fetched_at,reviews_fetch_status,reviews_fetch_error');
 
         return Inertia::render('sites/Edit', [
             'site' => [

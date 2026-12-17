@@ -158,6 +158,7 @@ class SiteRenderer
             'sectionCss' => SiteSectionCss::stylesheet($content),
             'designFontsUrl' => SiteDesign::fontsUrl($content),
             'customCss' => SiteCustomCss::stylesheet($content),
+            'imageFocusCss' => SiteImageFocus::css($content),
             'customFontsUrl' => SiteCustomCss::fontsUrl($content),
             'layoutHtml' => $layoutHtml,
             'pageBlock' => is_string($pageBlock) ? $layoutHtml($pageBlock) : null,

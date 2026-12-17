@@ -22,6 +22,14 @@ export type ImageSelection = {
     label: string;
 };
 
+/** The photo on the open page's banner. */
+export type HeroPhoto = {
+    slot: ImageSelection['slot'];
+    index: number | null;
+    label: string;
+    src: string;
+};
+
 export type SectionSelection = {
     kind: 'section';
     key: string;
@@ -57,7 +65,14 @@ export type EditorSelection =
 export type FrameSection = { key: string; label: string };
 
 export type FrameMessage =
-    | { type: 'ready'; path: string; page: string; title: string; sections: FrameSection[] }
+    | {
+          type: 'ready';
+          path: string;
+          page: string;
+          title: string;
+          hero: HeroPhoto | null;
+          sections: FrameSection[];
+      }
     | ({ type: 'select' } & EditorSelection)
     | {
           type: 'edit';

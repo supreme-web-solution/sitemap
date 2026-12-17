@@ -32,14 +32,16 @@ import {
     uploadSiteImage,
     type MediaResponse,
 } from '@/lib/siteEditor/http';
-import type { EditorSelection } from '@/lib/siteEditor/protocol';
+import type { EditorSelection, HeroPhoto } from '@/lib/siteEditor/protocol';
 import type { Option, SiteDesignChoices, SiteDocument, SiteMedia } from '@/types';
 import LogoSettings from './LogoSettings.vue';
+import PhotoPosition from './PhotoPosition.vue';
 
 const props = defineProps<{
     selection: EditorSelection;
     draft: SiteDocument;
     media: SiteMedia;
+    heroPhoto: HeroPhoto | null;
     teamSlug: string;
     siteId: number;
     aiAvailable: boolean;
@@ -77,13 +79,15 @@ const imageSelection = computed(() => {
         return props.selection;
     }
 
-    // Overlay heroes are hard to click — when the Hero section is selected, still offer media tools.
-    if (props.selection.kind === 'section' && props.selection.key === 'hero') {
-        return { kind: 'image' as const, slot: 'home_hero' as const, index: null, label: 'Home hero media' };
-    }
-
-    if (props.selection.kind === 'design' && props.selection.region === 'hero') {
-        return { kind: 'image' as const, slot: 'home_hero' as const, index: null, label: 'Home hero media' };
+    // Overlay heroes are hard to click — when the Hero section is selected, still offer media tools
+    // for the banner of the page that is open.
+    if (
+        (props.selection.kind === 'section' && props.selection.key === 'hero') ||
+        (props.selection.kind === 'design' && props.selection.region === 'hero')
+    ) {
+        return props.heroPhoto
+            ? { kind: 'image' as const, slot: props.heroPhoto.slot, index: props.heroPhoto.index, label: props.heroPhoto.label }
+            : { kind: 'image' as const, slot: 'home_hero' as const, index: null, label: 'Home hero media' };
     }
 
     return null;
@@ -218,6 +222,17 @@ const isVideoUrl = (url: string | null | undefined): boolean => {
 };
 
 const currentIsVideo = computed(() => isVideoUrl(currentImage.value));
+
+/** The photo as the website shows it, which is what a position is saved against. */
+const positionSource = computed(() => {
+    if (!imageSelection.value || imageSelection.value.slot === 'logo') {
+        return null;
+    }
+
+    const src = heroPhotoFromSection.value && props.heroPhoto ? props.heroPhoto.src : currentImage.value;
+
+    return src && !src.startsWith('data:') && !isVideoUrl(src) ? src : null;
+});
 
 const acceptsHomeHeroVideo = computed(() => imageSelection.value?.slot === 'home_hero');
 
@@ -806,6 +821,13 @@ const textareaClass =
                         </button>
                     </div>
                 </div>
+                <PhotoPosition
+                    v-if="positionSource"
+                    :key="positionSource"
+                    :src="positionSource"
+                    :draft="draft"
+                    @commit="(operations, options) => emit('commit', operations, options)"
+                />
                 <input
                     ref="fileInput"
                     type="file"

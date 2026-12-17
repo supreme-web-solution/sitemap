@@ -12,6 +12,7 @@ import type {
     EditorSelection,
     FrameMessage,
     FrameSection,
+    HeroPhoto,
     PreviewEdit,
 } from '@/lib/siteEditor/protocol';
 import type {
@@ -78,6 +79,7 @@ const mode = ref<'edit' | 'preview'>('edit');
 const tab = ref<Tab>('selection');
 const selection = ref<EditorSelection>({ kind: 'none' });
 const frameSections = ref<FrameSection[]>([]);
+const heroPhoto = ref<HeroPhoto | null>(null);
 const previewPage = ref<string | null>(null);
 const inViewSection = ref<string | null>(null);
 const media = ref<SiteMedia>({ ...props.site.media });
@@ -259,6 +261,7 @@ const onFrameMessage = (message: FrameMessage) => {
     switch (message.type) {
         case 'ready':
             previewPage.value = message.page;
+            heroPhoto.value = message.hero;
             frameSections.value = message.sections;
             inViewSection.value = message.sections[0]?.key ?? null;
 
@@ -564,6 +567,7 @@ defineExpose({
                         :selection="selection"
                         :draft="editor.draft.value"
                         :media="media"
+                        :hero-photo="heroPhoto"
                         :team-slug="teamSlug"
                         :site-id="site.id"
                         :ai-available="aiAvailable"

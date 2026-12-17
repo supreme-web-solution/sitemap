@@ -47,7 +47,7 @@ class SiteEditApplier
         '#^section_css\.[a-z_]+$#',
         '#^custom_sections\.[a-z0-9-]+$#',
         '#^custom_sections\.[a-z0-9-]+\.(label|headline|body|html)$#',
-        '#^(custom_css|custom_fonts)$#',
+        '#^(custom_css|custom_fonts|image_focus)$#',
         '#^page_blocks\.(about|services|service|gallery|blog|contact)$#',
         '#^process\.\d+\.(title|description)$#',
         '#^why\.\d+\.(title|description)$#',

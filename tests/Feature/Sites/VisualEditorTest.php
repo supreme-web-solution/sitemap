@@ -743,3 +743,47 @@ test('other page heroes reject video uploads', function () {
         ->assertUnprocessable()
         ->assertJsonValidationErrors('image');
 });
+
+test('a photo can be positioned by hand and goes back to automatic', function () {
+    [$site, $user] = editorSite();
+    $src = 'https://images.example.com/garage.jpg?w=1200&h=800';
+
+    sendEdits($user, $site, [['op' => 'set', 'path' => 'image_focus', 'value' => [['src' => $src, 'x' => 40, 'y' => 0]]]])
+        ->assertOk()
+        ->assertJsonPath('document.image_focus.0.y', 0);
+
+    expect(app(SiteRenderer::class)->render($site->fresh()))
+        ->toContain('img[src="'.$src.'"] { object-position: 40% 0% !important; }');
+
+    sendEdits($user, $site, [['op' => 'set', 'path' => 'headline', 'value' => 'Still positioned']])->assertOk();
+
+    expect($site->fresh()->content['image_focus'])->toHaveCount(1);
+
+    sendEdits($user, $site, [['op' => 'set', 'path' => 'image_focus', 'value' => []]])->assertOk();
+
+    expect($site->fresh()->content)->not->toHaveKey('image_focus')
+        ->and(app(SiteRenderer::class)->render($site->fresh()))->not->toContain('data-image-focus');
+});
+
+test('a photo position that could break out of the stylesheet is refused', function (array $focus) {
+    [$site, $user] = editorSite();
+
+    sendEdits($user, $site, [['op' => 'set', 'path' => 'image_focus', 'value' => [$focus]]])->assertUnprocessable();
+
+    expect($site->fresh()->content)->not->toHaveKey('image_focus');
+})->with([
+    'a quote' => [['src' => 'https://example.com/a.jpg"] {} body { display: none', 'x' => 50, 'y' => 50]],
+    'a closing tag' => [['src' => 'https://example.com/</style>', 'x' => 50, 'y' => 50]],
+    'out of range' => [['src' => 'https://example.com/a.jpg', 'x' => 50, 'y' => 140]],
+]);
+
+test('the editor is given the listing photos the website shows', function () {
+    [$site, $user] = editorSite();
+    $site->lead->update(['photo_paths' => [], 'listing_photo_urls' => ['https://example.com/listing.jpg']]);
+
+    test()->actingAs($user)
+        ->get(route('sites.edit', ['current_team' => $user->currentTeam->slug, 'site' => $site->id]))
+        ->assertInertia(fn ($page) => $page
+            ->where('site.media.photos.0', 'https://example.com/listing.jpg')
+            ->where('site.media.placements.home_hero', 'https://example.com/listing.jpg'));
+});

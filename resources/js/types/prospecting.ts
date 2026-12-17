@@ -351,6 +351,7 @@ export type SiteContent = {
         hero_zoom?: boolean;
         parallax?: boolean;
     };
+    image_focus?: { src: string; x: number; y: number }[];
     logo_display?: {
         header_size?: number;
         footer_size?: number;

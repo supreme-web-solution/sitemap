@@ -30,7 +30,7 @@ class SiteContentSchema
      *
      * @var list<string>
      */
-    public const EDITOR_FIELDS = ['copy', 'design', 'section_styles', 'section_css', 'variants', 'process', 'why', 'default_locale', 'locales', 'translations', 'custom_pages', 'page_labels', 'custom_sections', 'hidden_sections', 'images', 'text_styles', 'brand', 'logo_display', 'dividers', 'section_dividers', 'motion', 'section_motion', 'custom_css', 'custom_fonts', 'page_blocks'];
+    public const EDITOR_FIELDS = ['copy', 'design', 'section_styles', 'section_css', 'variants', 'process', 'why', 'default_locale', 'locales', 'translations', 'custom_pages', 'page_labels', 'custom_sections', 'hidden_sections', 'images', 'text_styles', 'brand', 'logo_display', 'dividers', 'section_dividers', 'motion', 'section_motion', 'custom_css', 'custom_fonts', 'page_blocks', 'image_focus'];
 
     /**
      * Validation rules for a site specification.
@@ -75,6 +75,7 @@ class SiteContentSchema
             'page_blocks' => ['sometimes', 'nullable', 'array:'.implode(',', self::PAGE_BLOCKS)],
             'page_blocks.*' => ['nullable', 'string', 'max:'.SiteHtmlSanitizer::MAX_LENGTH],
             ...SiteCustomCss::rules(),
+            ...SiteImageFocus::rules(),
             'reviews_style' => ['sometimes', 'nullable', Rule::enum(ReviewsStyle::class)],
             'hidden_sections' => ['sometimes', 'array'],
             'hidden_sections.*' => ['string', 'distinct', Rule::in(SiteSection::defaultOrder())],
@@ -422,6 +423,13 @@ class SiteContentSchema
             if ($images !== []) {
                 $content['images'] = $images;
             }
+        }
+
+        if (! empty($validated['image_focus'])) {
+            $content['image_focus'] = array_values(array_map(
+                fn (array $focus) => ['src' => $focus['src'], 'x' => (int) $focus['x'], 'y' => (int) $focus['y']],
+                $validated['image_focus'],
+            ));
         }
 
         return SiteLocales::applyValidated($validated, $content);
