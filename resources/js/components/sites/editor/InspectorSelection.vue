@@ -60,6 +60,7 @@ const emit = defineEmits<{
 }>();
 
 const instruction = ref('');
+const positionOpen = ref(false);
 const imagePrompt = ref('');
 const uploading = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -822,6 +823,7 @@ const textareaClass =
                     </div>
                 </div>
                 <PhotoPosition
+                    v-model:open="positionOpen"
                     v-if="positionSource"
                     :key="positionSource"
                     :src="positionSource"

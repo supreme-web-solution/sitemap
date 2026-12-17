@@ -787,3 +787,17 @@ test('the editor is given the listing photos the website shows', function () {
             ->where('site.media.photos.0', 'https://example.com/listing.jpg')
             ->where('site.media.placements.home_hero', 'https://example.com/listing.jpg'));
 });
+
+test('a zoomed photo stays inside its frame around the chosen point', function () {
+    [$site, $user] = editorSite();
+    $src = 'https://images.example.com/plumber.jpg';
+
+    sendEdits($user, $site, [['op' => 'set', 'path' => 'image_focus', 'value' => [['src' => $src, 'x' => 20, 'y' => 0, 'zoom' => 125]]]])
+        ->assertOk();
+
+    expect(app(SiteRenderer::class)->render($site->fresh()))
+        ->toContain('scale: 1.25 !important; transform-origin: 20% 0% !important; clip-path: inset(0% 16% 20% 4%) !important;');
+
+    sendEdits($user, $site, [['op' => 'set', 'path' => 'image_focus', 'value' => [['src' => $src, 'x' => 20, 'y' => 0, 'zoom' => 500]]]])
+        ->assertUnprocessable();
+});

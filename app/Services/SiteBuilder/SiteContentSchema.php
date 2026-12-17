@@ -427,7 +427,12 @@ class SiteContentSchema
 
         if (! empty($validated['image_focus'])) {
             $content['image_focus'] = array_values(array_map(
-                fn (array $focus) => ['src' => $focus['src'], 'x' => (int) $focus['x'], 'y' => (int) $focus['y']],
+                fn (array $focus) => [
+                    'src' => $focus['src'],
+                    'x' => (int) $focus['x'],
+                    'y' => (int) $focus['y'],
+                    ...((int) ($focus['zoom'] ?? 100) > 100 ? ['zoom' => (int) $focus['zoom']] : []),
+                ],
                 $validated['image_focus'],
             ));
         }
