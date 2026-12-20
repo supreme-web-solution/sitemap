@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm, usePage, usePoll } from '@inertiajs/vue3';
-import { ArrowLeft, LoaderCircle, MessageSquareText, Plus, Search } from '@lucide/vue';
+import { ArrowLeft, LoaderCircle, MessageSquareText, Plus, Search, Trash2 } from '@lucide/vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,7 @@ import { destroy as removeConsent, store as recordConsent } from '@/routes/leads
 import { edit as editLead } from '@/routes/leads';
 import { store as sendMessage } from '@/routes/leads/messages';
 import { index as messagingIndex, inbox } from '@/routes/messaging';
-import { start as startChat } from '@/routes/messaging/inbox';
+import { destroy as deleteChat, start as startChat } from '@/routes/messaging/inbox';
 
 type Conversation = {
     leadId: number;
@@ -53,6 +53,12 @@ const scroller = ref<HTMLElement | null>(null);
 const form = useForm({ body: '' });
 const newChatOpen = ref(false);
 const newChat = useForm({ phone: '', name: '', agreed: false });
+
+const removeChat = () => {
+    if (props.selected && confirm(`Delete your WhatsApp conversation with ${props.selected.name}? The lead stays in your list.`)) {
+        router.delete(deleteChat.url({ current_team: teamSlug.value, lead: props.selected.id }));
+    }
+};
 
 const beginChat = () => {
     newChat.post(startChat.url(teamSlug.value), {
@@ -135,7 +141,7 @@ const statusClass: Record<string, string> = {
                 <form class="grid gap-4" @submit.prevent="beginChat">
                     <div class="grid gap-2">
                         <Label for="new-chat-phone">WhatsApp number</Label>
-                        <Input id="new-chat-phone" v-model="newChat.phone" type="tel" placeholder="+234 903 680 2727" autocomplete="off" autofocus />
+                        <Input id="new-chat-phone" v-model="newChat.phone" type="tel" placeholder="+1 555 123 4567" autocomplete="off" autofocus />
                         <InputError :message="newChat.errors.phone" />
                     </div>
                     <div class="grid gap-2">
@@ -235,6 +241,15 @@ const statusClass: Record<string, string> = {
                             <p class="truncate text-sm font-semibold">{{ selected.name }}</p>
                             <p class="text-[11px] text-muted-foreground">{{ selected.phone }}</p>
                         </div>
+                        <button
+                            type="button"
+                            class="rounded-md p-2 text-muted-foreground hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"
+                            title="Delete conversation"
+                            aria-label="Delete conversation"
+                            @click="removeChat"
+                        >
+                            <Trash2 class="size-4" />
+                        </button>
                         <Button variant="outline" size="sm" as-child>
                             <Link :href="editLead.url({ current_team: teamSlug, lead: selected.id })">Open lead</Link>
                         </Button>

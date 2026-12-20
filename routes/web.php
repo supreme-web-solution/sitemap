@@ -530,6 +530,7 @@ Route::prefix('{current_team}')
         Route::delete('messaging', [MessagingAccountController::class, 'destroy'])->name('messaging.destroy');
         Route::get('messaging/inbox', [MessagingInboxController::class, 'index'])->name('messaging.inbox');
         Route::post('messaging/inbox/new', [MessagingInboxController::class, 'start'])->name('messaging.inbox.start');
+        Route::delete('messaging/inbox/{lead}', [MessagingInboxController::class, 'destroy'])->name('messaging.inbox.destroy');
         Route::post('leads/{lead}/messages', [LeadMessageController::class, 'store'])->middleware('throttle:outreach')->name('leads.messages.store');
         Route::put('leads/{lead}/messaging-consent', [LeadConsentController::class, 'store'])->name('leads.consent.store');
         Route::delete('leads/{lead}/messaging-consent', [LeadConsentController::class, 'destroy'])->name('leads.consent.destroy');

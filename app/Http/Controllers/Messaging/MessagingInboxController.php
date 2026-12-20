@@ -148,6 +148,24 @@ class MessagingInboxController extends Controller
     }
 
     /**
+     * Remove a conversation from the inbox. The lead and its other history stay.
+     */
+    public function destroy(Team $currentTeam, Lead $lead): RedirectResponse
+    {
+        abort_unless($lead->team_id === $currentTeam->id, 404);
+
+        Message::query()
+            ->where('team_id', $currentTeam->id)
+            ->where('lead_id', $lead->id)
+            ->where('channel', MessageChannel::WhatsApp)
+            ->delete();
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Conversation deleted.')]);
+
+        return to_route('messaging.inbox', ['current_team' => $currentTeam->slug]);
+    }
+
+    /**
      * Unread replies per lead.
      *
      * @return Collection<int, int>

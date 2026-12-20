@@ -528,3 +528,22 @@ test('a whatsapp send that times out is not retried because it may already have 
 
     Carbon::setTestNow();
 });
+
+test('a conversation can be deleted without removing the lead', function () {
+    [$user, $team, $lead] = messagingSetup();
+    Message::create(['team_id' => $team->id, 'lead_id' => $lead->id, 'channel' => 'whatsapp', 'direction' => 'out', 'status' => 'sent', 'body' => 'Hello', 'phone' => '+15551234567']);
+
+    $this->actingAs($user)->delete(route('messaging.inbox.destroy', [$team->slug, $lead->id]))->assertRedirect();
+
+    expect(Message::count())->toBe(0)->and($lead->fresh())->not->toBeNull();
+});
+
+test('another teams conversation cannot be deleted', function () {
+    [$user, $team] = messagingSetup();
+    $other = Lead::factory()->create();
+    Message::create(['team_id' => $other->team_id, 'lead_id' => $other->id, 'channel' => 'whatsapp', 'direction' => 'in', 'status' => 'received', 'body' => 'Hi', 'phone' => '+15550009999']);
+
+    $this->actingAs($user)->delete(route('messaging.inbox.destroy', [$team->slug, $other->id]))->assertNotFound();
+
+    expect(Message::count())->toBe(1);
+});
