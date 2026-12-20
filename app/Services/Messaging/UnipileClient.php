@@ -1,0 +1,173 @@
+<?php
+
+namespace App\Services\Messaging;
+
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * Unipile: links a customer's own WhatsApp (QR code scan) and sends from it.
+ */
+class UnipileClient
+{
+    public static function configured(): bool
+    {
+        return filled(config('services.unipile.api_key'));
+    }
+
+    /**
+     * A one-time link where the customer scans the QR code with WhatsApp > Linked devices.
+     *
+     * @return array{url: string}
+     *
+     * @throws MessagingException
+     */
+    public function whatsappConnectLink(string $redirectUri, string $state): array
+    {
+        $result = $this->request('post', '/auth/link', [
+            'providers' => 'whatsapp',
+            'expires_on' => now()->utc()->addHours(2)->format('Y-m-d\TH:i:s.v\Z'),
+            'redirect_uri' => $redirectUri,
+            'state' => $state,
+        ]);
+
+        $url = (string) ($result['link'] ?? $result['url'] ?? $result['hosted_url'] ?? '');
+
+        if ($url === '') {
+            throw new MessagingException(__('WhatsApp could not be connected right now. Try again in a moment.'));
+        }
+
+        return ['url' => $url];
+    }
+
+    /**
+     * @return array<string, mixed>
+     *
+     * @throws MessagingException
+     */
+    public function account(string $accountId): array
+    {
+        return $this->request('get', '/accounts/'.rawurlencode($accountId));
+    }
+
+    public function deleteAccount(string $accountId): void
+    {
+        try {
+            $this->request('delete', '/accounts/'.rawurlencode($accountId));
+        } catch (MessagingException) {
+            // Already gone on their side, or unreachable: the team is disconnected here either way.
+        }
+    }
+
+    /**
+     * Send a text, opening the chat if there is none yet.
+     *
+     * @return array{id: string|null, conversationId: string|null}
+     *
+     * @throws MessagingException
+     */
+    public function sendWhatsAppText(string $accountId, string $e164, string $text, ?string $chatId): array
+    {
+        $account = '/'.rawurlencode($accountId);
+
+        $result = $chatId !== null && $chatId !== ''
+            ? $this->request('post', $account.'/chats/'.rawurlencode($chatId).'/messages/send', ['text' => $text])
+            : $this->request('post', $account.'/chats/send', [
+                'text' => $text,
+                'users_ids' => ltrim($e164, '+').'@s.whatsapp.net',
+            ]);
+
+        $id = $result['message_id'] ?? $result['id'] ?? null;
+        $conversation = $result['chat_id'] ?? ($chatId !== null && $chatId !== '' ? $chatId : null);
+
+        return [
+            'id' => filled($id) ? (string) $id : null,
+            'conversationId' => filled($conversation) ? (string) $conversation : null,
+        ];
+    }
+
+    /**
+     * Check a webhook body against the shared secret.
+     */
+    public static function validSignature(string $header, string $rawBody): bool
+    {
+        $secret = (string) config('services.unipile.webhook_secret', '');
+
+        if ($secret === '' || $header === '') {
+            return false;
+        }
+
+        if (str_contains($header, 'v0=')) {
+            $parts = [];
+
+            foreach (explode(',', $header) as $part) {
+                $segments = explode('=', $part, 2);
+
+                if (count($segments) === 2) {
+                    $parts[trim($segments[0])] = trim($segments[1]);
+                }
+            }
+
+            $timestamp = (string) ($parts['t'] ?? '');
+            $received = (string) ($parts['v0'] ?? '');
+
+            return $timestamp !== '' && $received !== ''
+                && hash_equals(hash_hmac('sha256', $timestamp.'.'.$rawBody, $secret), $received);
+        }
+
+        return hash_equals(hash_hmac('sha256', $rawBody, $secret), $header);
+    }
+
+    private function http(): PendingRequest
+    {
+        return Http::baseUrl(rtrim((string) config('services.unipile.base_url'), '/'))
+            ->withHeaders(['X-API-KEY' => (string) config('services.unipile.api_key')])
+            ->acceptJson()
+            ->asJson()
+            ->timeout(30);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     *
+     * @throws MessagingException
+     */
+    private function request(string $method, string $path, array $payload = []): array
+    {
+        if (! self::configured()) {
+            throw new MessagingException(__('Messaging is not available right now. Try again later.'));
+        }
+
+        try {
+            $response = $method === 'get' ? $this->http()->get($path, $payload) : $this->http()->{$method}($path, $payload);
+        } catch (ConnectionException) {
+            throw new MessagingException(__('The messaging service could not be reached.'), retryable: true);
+        }
+
+        $this->check($response);
+
+        return (array) $response->json();
+    }
+
+    /**
+     * @throws MessagingException
+     */
+    private function check(Response $response): void
+    {
+        if ($response->successful()) {
+            return;
+        }
+
+        $detail = (string) ($response->json('detail') ?? $response->json('title') ?? $response->json('message') ?? 'Request failed');
+
+        throw match (true) {
+            $response->status() === 401 => new MessagingException(__('The messaging API key was rejected.')),
+            $response->status() === 404 => new MessagingException(__('This WhatsApp connection is gone. Reconnect it on the Messaging page.')),
+            $response->status() === 429, $response->serverError() => new MessagingException($detail, retryable: true),
+            default => new MessagingException($detail),
+        };
+    }
+}

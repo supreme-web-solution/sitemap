@@ -89,4 +89,9 @@ return [
     */
     'messages_per_minute' => 30,
 
+    /*
+    | WhatsApp messages one team may send per day from a personal number. Cold bursts get numbers banned.
+    */
+    'whatsapp_daily_messages' => 150,
+
 ];

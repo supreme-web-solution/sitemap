@@ -191,13 +191,10 @@ class LeadProfileController extends Controller
 
         return [
             'available' => $usage->allows($team, PlanFeature::Messaging),
-            'connected' => $account !== null,
-            'smsReady' => filled($account?->sms_from),
-            'whatsappReady' => filled($account?->whatsapp_account_id),
+            'connected' => $account?->whatsappConnected() ?? false,
             'phone' => $lead->phone_e164,
             'consentAt' => $lead->messaging_consent_at?->toISOString(),
             'optedOutAt' => $lead->messaging_opted_out_at?->toISOString(),
-            'hasWhatsAppChat' => $lead->messages()->where('channel', 'whatsapp')->whereNotNull('external_conversation_id')->exists(),
             'messages' => $lead->messages()->latest('id')->limit(30)->get()->reverse()->values()->map(fn (Message $message) => [
                 'id' => $message->id,
                 'channel' => $message->channel->value,

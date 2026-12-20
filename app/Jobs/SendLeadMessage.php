@@ -8,6 +8,7 @@ use App\Enums\MessageStatus;
 use App\Models\Message;
 use App\Models\MessagingAccount;
 use App\Services\Messaging\MessagingException;
+use App\Services\Messaging\UnipileClient;
 use App\Services\Messaging\ZernioClient;
 use App\Support\Queues;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -130,9 +131,9 @@ class SendLeadMessage implements ShouldQueue
      */
     protected function deliver(Message $message, MessagingAccount $account): array
     {
-        $client = ZernioClient::for($account);
-
         if ($message->channel === MessageChannel::Sms) {
+            $client = ZernioClient::for($account);
+
             if ($account->sms_from === null) {
                 throw new MessagingException(__('No SMS number is set up.'));
             }
@@ -140,21 +141,16 @@ class SendLeadMessage implements ShouldQueue
             return $client->sendSms($account->sms_from, $message->phone, $message->body, 'message-'.$message->id);
         }
 
-        if ($account->whatsapp_account_id === null) {
-            throw new MessagingException(__('No WhatsApp account is set up.'));
+        if (! $account->whatsappConnected()) {
+            throw new MessagingException(__('WhatsApp is not connected. Reconnect it on the Messaging page.'));
         }
 
-        if ($message->template !== null) {
-            return $client->openWhatsAppConversation(
-                $account->whatsapp_account_id,
-                ltrim($message->phone, '+'),
-                $message->template['name'],
-                $message->template['language'],
-                $message->template['params'] ?? [],
-            );
-        }
-
-        return $client->sendWhatsAppText($account->whatsapp_account_id, (string) $message->external_conversation_id, $message->body);
+        return (new UnipileClient)->sendWhatsAppText(
+            $account->unipile_account_id,
+            $message->phone,
+            $message->body,
+            $message->external_conversation_id,
+        );
     }
 
     protected function markFailed(Message $message, string $reason): void

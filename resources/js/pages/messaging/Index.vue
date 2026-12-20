@@ -6,7 +6,6 @@ import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -19,10 +18,10 @@ import { hourOptions } from '@/lib/hourOptions';
 import { timezoneOptionsIncluding } from '@/lib/timezones';
 import { index as leadsIndex } from '@/routes/leads';
 import { destroy, store } from '@/routes/messaging';
+import { connect } from '@/routes/messaging/whatsapp';
 
 type Account = {
-    phone: string | null;
-    whatsappReady: boolean;
+    number: string | null;
     timezone: string;
     quietStartHour: number;
     quietEndHour: number;
@@ -31,7 +30,9 @@ type Account = {
 const props = defineProps<{
     canManage: boolean;
     available: boolean;
+    serviceReady: boolean;
     connected: boolean;
+    needsReconnect: boolean;
     account: Account | null;
     defaultTimezone?: string;
 }>();
@@ -44,7 +45,6 @@ const page = usePage();
 const teamSlug = () => page.props.currentTeam?.slug ?? '';
 
 const form = useForm({
-    phone: props.account?.phone ?? '',
     timezone: props.account?.timezone ?? props.defaultTimezone ?? 'America/New_York',
     quiet_start_hour: props.account?.quietStartHour ?? 21,
     quiet_end_hour: props.account?.quietEndHour ?? 8,
@@ -70,8 +70,12 @@ const submit = () => {
     form.put(store.url(teamSlug()), { preserveScroll: true });
 };
 
+const startConnect = () => {
+    router.post(connect.url(teamSlug()));
+};
+
 const disconnect = () => {
-    if (confirm('Disconnect messaging? Past conversations stay on each lead.')) {
+    if (confirm('Disconnect WhatsApp? Past conversations stay on each lead.')) {
         router.delete(destroy.url(teamSlug()), { preserveScroll: true });
     }
 };
@@ -83,52 +87,62 @@ const disconnect = () => {
     <div class="mx-auto flex w-full max-w-lg flex-1 flex-col gap-6 p-4 md:p-6">
         <Heading
             title="Messaging"
-            description="Connect the number you text from. Chats happen on each lead profile — open a lead and use Text & WhatsApp in the sidebar."
+            description="Connect your own WhatsApp, then message leads from their profile."
         />
 
         <p v-if="!available" class="panel p-4 text-sm text-amber-700 dark:text-amber-300">
             Messaging is not included in your plan. Ask your administrator to upgrade it.
         </p>
 
-        <section
-            v-else-if="connected && account"
-            class="panel flex gap-3 p-4 text-sm"
-            data-test="messaging-how-it-works"
-        >
+        <section v-else-if="connected && account" class="panel flex gap-3 p-4 text-sm" data-test="messaging-how-it-works">
             <MessageSquareText class="size-5 shrink-0 text-primary" />
             <div class="grid gap-2">
-                <p class="font-medium">Connected as {{ account.phone }}</p>
-                <div class="flex flex-wrap gap-2">
-                    <Badge variant="secondary">SMS</Badge>
-                    <Badge v-if="account.whatsappReady" variant="secondary">WhatsApp</Badge>
-                </div>
-                <p class="text-muted-foreground">
-                    Open a lead, confirm they agreed to messages, then send from the thread on
-                    their profile.
+                <p class="font-medium">
+                    WhatsApp connected<span v-if="account.number"> as +{{ account.number }}</span>
                 </p>
-                <Button variant="outline" size="sm" class="mt-1 w-fit" as-child>
-                    <Link :href="leadsIndex.url(teamSlug())">Go to leads</Link>
-                </Button>
+                <Badge variant="secondary" class="w-fit">WhatsApp</Badge>
+                <p class="text-muted-foreground">
+                    Open a lead, confirm they agreed to messages, then send from the thread on their profile.
+                </p>
+                <div class="flex flex-wrap gap-2">
+                    <Button variant="outline" size="sm" as-child>
+                        <Link :href="leadsIndex.url(teamSlug())">Go to leads</Link>
+                    </Button>
+                    <Button
+                        v-if="canManage"
+                        variant="ghost"
+                        size="sm"
+                        class="text-destructive hover:text-destructive"
+                        @click="disconnect"
+                    >
+                        Disconnect
+                    </Button>
+                </div>
             </div>
         </section>
 
-        <form v-if="available" class="grid gap-4 panel p-5" @submit.prevent="submit">
-            <div class="grid gap-2">
-                <Label for="phone">Your business number</Label>
-                <Input
-                    id="phone"
-                    v-model="form.phone"
-                    :disabled="!canManage"
-                    placeholder="+1 555 123 4567"
-                    autocomplete="tel"
-                />
-                <p class="text-xs text-muted-foreground">
-                    Include country code. The same number is used for SMS; WhatsApp is enabled
-                    automatically when it is linked to this number on our side.
-                </p>
-                <InputError :message="form.errors.phone" />
-            </div>
+        <section v-else-if="available" class="panel grid gap-3 p-5 text-sm" data-test="messaging-connect">
+            <p v-if="needsReconnect" class="text-amber-700 dark:text-amber-300">
+                Your WhatsApp was signed out. Scan the code again to keep messaging.
+            </p>
+            <ol class="grid list-decimal gap-1 pl-5 text-muted-foreground">
+                <li>Press Connect WhatsApp. A QR code opens.</li>
+                <li>On your phone open WhatsApp, then Settings, then Linked devices.</li>
+                <li>Tap Link a device and scan the code.</li>
+            </ol>
+            <p class="text-xs text-muted-foreground">
+                Messages go out from your own number. Contact people who agreed to hear from you and
+                keep volumes modest, or WhatsApp may restrict the number.
+            </p>
+            <p v-if="!serviceReady" class="text-amber-700 dark:text-amber-300">
+                WhatsApp connections are not switched on yet. Please try again later.
+            </p>
+            <Button v-if="canManage" class="w-fit" :disabled="!serviceReady" @click="startConnect">
+                Connect WhatsApp
+            </Button>
+        </section>
 
+        <form v-if="available && connected" class="grid gap-4 panel p-5" @submit.prevent="submit">
             <div class="grid gap-2">
                 <Label>Your time zone</Label>
                 <Select v-model="form.timezone" :disabled="!canManage">
@@ -188,23 +202,13 @@ const disconnect = () => {
             </div>
 
             <p class="text-xs text-muted-foreground">
-                We only message leads who agreed on their profile. STOP opts them out; replies
-                are blocked during quiet hours.
+                STOP opts a contact out. Messages written during quiet hours wait until they end.
             </p>
 
-            <div v-if="canManage" class="flex gap-2">
+            <div v-if="canManage">
                 <Button type="submit" class="w-full sm:w-auto" :disabled="form.processing">
                     <LoaderCircle v-if="form.processing" class="animate-spin" />
-                    {{ connected ? 'Save' : 'Connect' }}
-                </Button>
-                <Button
-                    v-if="connected"
-                    type="button"
-                    variant="ghost"
-                    class="text-destructive hover:text-destructive"
-                    @click="disconnect"
-                >
-                    Disconnect
+                    Save
                 </Button>
             </div>
         </form>

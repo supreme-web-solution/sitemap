@@ -773,11 +773,8 @@ export type LeadMessage = {
 export type LeadMessaging = {
     available: boolean;
     connected: boolean;
-    smsReady: boolean;
-    whatsappReady: boolean;
     phone: string | null;
     consentAt: string | null;
     optedOutAt: string | null;
-    hasWhatsAppChat: boolean;
     messages: LeadMessage[];
 };

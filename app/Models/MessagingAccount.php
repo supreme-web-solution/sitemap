@@ -19,6 +19,9 @@ use Illuminate\Support\Carbon;
  * @property string $webhook_key
  * @property string|null $sms_from
  * @property string|null $whatsapp_account_id
+ * @property string|null $unipile_account_id
+ * @property string|null $whatsapp_number
+ * @property string|null $whatsapp_status
  * @property string $timezone
  * @property int $quiet_start_hour
  * @property int $quiet_end_hour
@@ -26,10 +29,18 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property-read Team $team
  */
-#[Fillable(['api_key', 'webhook_secret', 'webhook_key', 'sms_from', 'whatsapp_account_id', 'timezone', 'quiet_start_hour', 'quiet_end_hour'])]
+#[Fillable(['api_key', 'webhook_secret', 'webhook_key', 'sms_from', 'whatsapp_account_id', 'unipile_account_id', 'whatsapp_number', 'whatsapp_status', 'timezone', 'quiet_start_hour', 'quiet_end_hour'])]
 #[Hidden(['api_key', 'webhook_secret'])]
 class MessagingAccount extends Model
 {
+    /**
+     * Whether the team's own WhatsApp is linked and still signed in.
+     */
+    public function whatsappConnected(): bool
+    {
+        return filled($this->unipile_account_id) && $this->whatsapp_status === 'connected';
+    }
+
     /**
      * Whether the recipient's local time falls inside the hours when texting is not allowed.
      */

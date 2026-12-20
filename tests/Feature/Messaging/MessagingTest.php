@@ -26,6 +26,9 @@ function messagingSetup(array $accountAttributes = [], array $leadAttributes = [
         'webhook_key' => 'hook-key-'.$team->id,
         'sms_from' => '+15550001111',
         'whatsapp_account_id' => 'wa_1',
+        'unipile_account_id' => 'uni_1',
+        'whatsapp_number' => '15550001111',
+        'whatsapp_status' => 'connected',
         'timezone' => 'America/New_York',
         'quiet_start_hour' => 21,
         'quiet_end_hour' => 8,
@@ -69,64 +72,97 @@ test('lead phone numbers are normalised to e164 when saved', function () {
     expect($lead->refresh()->phone_e164)->toBeNull();
 });
 
-test('teams connect with one business number and whatsapp links when the provider returns it', function () {
-    config(['services.zernio.api_key' => 'zk_platform']);
-    Http::fake(['zernio.com/*' => Http::response(['accounts' => [
-        ['id' => 'wa_1', 'phoneNumber' => '+15550001111', 'channels' => ['sms', 'whatsapp']],
-    ]])]);
+function unipileSignedWebhook($test, array $payload, ?string $secret = 'unipile-secret')
+{
+    config(['services.unipile.webhook_secret' => 'unipile-secret']);
+    $body = json_encode($payload);
+
+    return $test->call('POST', route('webhooks.unipile'), [], [], [], [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_UNIPILE_SIGNATURE' => hash_hmac('sha256', $body, (string) $secret),
+    ], $body);
+}
+
+test('connecting whatsapp sends the user to the QR code page', function () {
+    config(['services.unipile.api_key' => 'key']);
+    Http::fake(['api.unipile.com/*' => Http::response(['link' => 'https://hosted.unipile.test/qr'])]);
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->post(route('messaging.whatsapp.connect', $user->currentTeam->slug))
+        ->assertRedirect('https://hosted.unipile.test/qr');
+
+    Http::assertSent(fn ($request) => $request['providers'] === 'whatsapp'
+        && str_contains($request['redirect_uri'], '/messaging/whatsapp/callback'));
+});
+
+test('connect shows an error when the messaging service is not configured', function () {
+    config(['services.unipile.api_key' => null]);
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->post(route('messaging.whatsapp.connect', $user->currentTeam->slug))->assertRedirect();
+
+    expect($user->currentTeam->refresh()->messagingAccount)->toBeNull();
+});
+
+test('coming back from the QR page stores the linked whatsapp', function () {
+    config(['services.unipile.api_key' => 'key']);
+    Http::fake([
+        'api.unipile.com/*/auth/link' => Http::response(['link' => 'https://hosted.unipile.test/qr']),
+        'api.unipile.com/*/accounts/uni_9' => Http::response(['id' => 'uni_9', 'name' => '15559998888@s.whatsapp.net']),
+    ]);
     $user = User::factory()->create();
     $team = $user->currentTeam;
 
-    $this->actingAs($user)->put(route('messaging.store', $team->slug), [
-        'phone' => '+15550001111',
-        'timezone' => 'America/Chicago',
-        'quiet_start_hour' => 20,
-        'quiet_end_hour' => 9,
-    ])->assertRedirect();
+    $this->actingAs($user)->post(route('messaging.whatsapp.connect', $team->slug));
+    $this->actingAs($user)->get(route('messaging.whatsapp.callback', $team->slug).'?account_id=uni_9')
+        ->assertRedirect(route('messaging.index', $team->slug));
 
     $account = $team->refresh()->messagingAccount;
 
-    expect($account->sms_from)->toBe('+15550001111')
-        ->and($account->whatsapp_account_id)->toBe('wa_1')
-        ->and($account->api_key)->toBeNull();
+    expect($account->unipile_account_id)->toBe('uni_9')
+        ->and($account->whatsapp_number)->toBe('15559998888')
+        ->and($account->whatsappConnected())->toBeTrue();
 });
 
-test('connect is blocked when messaging is not configured on the server', function () {
-    config(['services.zernio.api_key' => null]);
+test('the return from the QR page is ignored when nobody started a connection', function () {
+    config(['services.unipile.api_key' => 'key']);
     $user = User::factory()->create();
 
-    $this->actingAs($user)->put(route('messaging.store', $user->currentTeam->slug), [
-        'phone' => '+15550001111',
-        'timezone' => 'America/Chicago',
-        'quiet_start_hour' => 20,
-        'quiet_end_hour' => 9,
-    ])->assertSessionHasErrors('phone');
+    $this->actingAs($user)->get(route('messaging.whatsapp.callback', $user->currentTeam->slug).'?account_id=uni_9')->assertRedirect();
 
     expect($user->currentTeam->refresh()->messagingAccount)->toBeNull();
 });
 
-test('a rejected provider key does not save a connection', function () {
-    config(['services.zernio.api_key' => 'bad']);
-    Http::fake(['zernio.com/*' => Http::response(['error' => 'nope'], 401)]);
+test('a whatsapp linked to another team cannot be taken over', function () {
+    config(['services.unipile.api_key' => 'key']);
+    Http::fake(['api.unipile.com/*' => Http::response(['link' => 'https://hosted.unipile.test/qr'])]);
+    messagingSetup();
     $user = User::factory()->create();
 
-    $this->actingAs($user)->put(route('messaging.store', $user->currentTeam->slug), [
-        'phone' => '+15550001111',
-        'timezone' => 'America/Chicago',
-        'quiet_start_hour' => 20,
-        'quiet_end_hour' => 9,
-    ])->assertSessionHasErrors('phone');
+    $this->actingAs($user)->post(route('messaging.whatsapp.connect', $user->currentTeam->slug));
+    $this->actingAs($user)->get(route('messaging.whatsapp.callback', $user->currentTeam->slug).'?account_id=uni_1');
 
     expect($user->currentTeam->refresh()->messagingAccount)->toBeNull();
 });
 
-test('a message is queued on the messaging queue and sent with an idempotency key', function () {
+test('disconnecting removes the linked whatsapp', function () {
+    config(['services.unipile.api_key' => 'key']);
+    Http::fake(['api.unipile.com/*' => Http::response([])]);
+    [$user, $team] = messagingSetup();
+
+    $this->actingAs($user)->delete(route('messaging.destroy', $team->slug))->assertRedirect();
+
+    expect($team->refresh()->messagingAccount)->toBeNull();
+    Http::assertSent(fn ($request) => $request->method() === 'DELETE' && str_contains($request->url(), '/accounts/uni_1'));
+});
+
+test('a whatsapp message is queued and sent through the linked number', function () {
     Carbon::setTestNow('2026-06-10 15:00:00');
-    Http::fake(['zernio.com/*' => Http::response(['id' => 'msg_1', 'conversationId' => 'conv_1'])]);
+    config(['services.unipile.api_key' => 'key']);
+    Http::fake(['api.unipile.com/*' => Http::response(['message_id' => 'msg_1', 'chat_id' => 'chat_1'])]);
     [$user, $team, $lead] = messagingSetup();
 
     $this->actingAs($user)->post(route('leads.messages.store', sendArgs($team, $lead)), [
-        'channel' => 'sms',
         'body' => 'Hi, your new website is ready.',
     ])->assertRedirect();
 
@@ -134,11 +170,28 @@ test('a message is queued on the messaging queue and sent with an idempotency ke
 
     expect($message->status)->toBe(MessageStatus::Sent)
         ->and($message->external_id)->toBe('msg_1')
+        ->and($message->external_conversation_id)->toBe('chat_1')
         ->and($message->phone)->toBe('+15551234567');
 
-    Http::assertSent(fn ($request) => $request->hasHeader('Idempotency-Key', 'message-'.$message->id)
-        && $request['to'] === '+15551234567'
-        && $request['from'] === '+15550001111');
+    Http::assertSent(fn ($request) => str_contains($request->url(), '/uni_1/chats/send')
+        && $request['users_ids'] === '15551234567@s.whatsapp.net');
+
+    Carbon::setTestNow();
+});
+
+test('later messages continue the existing chat', function () {
+    Carbon::setTestNow('2026-06-10 15:00:00');
+    config(['services.unipile.api_key' => 'key']);
+    Http::fake(['api.unipile.com/*' => Http::response(['message_id' => 'msg_2'])]);
+    [$user, $team, $lead] = messagingSetup();
+    Message::create([
+        'team_id' => $team->id, 'lead_id' => $lead->id, 'channel' => 'whatsapp', 'direction' => 'in',
+        'status' => 'received', 'body' => 'Hello', 'phone' => '+15551234567', 'external_conversation_id' => 'chat_1',
+    ]);
+
+    $this->actingAs($user)->post(route('leads.messages.store', sendArgs($team, $lead)), ['body' => 'Thanks for replying']);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), '/uni_1/chats/chat_1/messages/send'));
 
     Carbon::setTestNow();
 });
@@ -147,7 +200,7 @@ test('messages are dispatched to the messaging queue', function () {
     Queue::fake();
     [$user, $team, $lead] = messagingSetup();
 
-    $this->actingAs($user)->post(route('leads.messages.store', sendArgs($team, $lead)), ['channel' => 'sms', 'body' => 'Hello'])->assertRedirect();
+    $this->actingAs($user)->post(route('leads.messages.store', sendArgs($team, $lead)), ['body' => 'Hello'])->assertRedirect();
 
     Queue::assertPushedOn('messaging', SendLeadMessage::class);
 });
@@ -157,7 +210,7 @@ test('messages written during quiet hours wait until they end', function () {
     Carbon::setTestNow(Carbon::parse('2026-06-10 23:30:00', 'America/New_York'));
     [$user, $team, $lead] = messagingSetup();
 
-    $this->actingAs($user)->post(route('leads.messages.store', sendArgs($team, $lead)), ['channel' => 'sms', 'body' => 'Late hello'])->assertRedirect();
+    $this->actingAs($user)->post(route('leads.messages.store', sendArgs($team, $lead)), ['body' => 'Late hello'])->assertRedirect();
 
     $message = Message::first();
 
@@ -171,38 +224,48 @@ test('nobody can be messaged without consent or after opting out', function () {
     Queue::fake();
     [$user, $team, $lead] = messagingSetup(leadAttributes: ['messaging_consent_at' => null]);
 
-    $this->actingAs($user)->post(route('leads.messages.store', sendArgs($team, $lead)), ['channel' => 'sms', 'body' => 'Hi'])
-        ->assertSessionHasErrors('channel');
+    $this->actingAs($user)->post(route('leads.messages.store', sendArgs($team, $lead)), ['body' => 'Hi'])
+        ->assertSessionHasErrors('body');
 
     $lead->forceFill(['messaging_consent_at' => now(), 'messaging_opted_out_at' => now()])->save();
 
-    $this->actingAs($user)->post(route('leads.messages.store', sendArgs($team, $lead)), ['channel' => 'sms', 'body' => 'Hi'])
-        ->assertSessionHasErrors('channel');
+    $this->actingAs($user)->post(route('leads.messages.store', sendArgs($team, $lead)), ['body' => 'Hi'])
+        ->assertSessionHasErrors('body');
 
     expect(Message::count())->toBe(0);
     Queue::assertNothingPushed();
 });
 
-test('a number that opted out at the provider is blocked for good', function () {
-    Carbon::setTestNow('2026-06-10 15:00:00');
-    Http::fake(['zernio.com/*' => Http::response(['error' => 'Recipient has opted out'], 409)]);
+test('sending needs a connected whatsapp', function () {
+    Queue::fake();
+    [$user, $team, $lead] = messagingSetup(['whatsapp_status' => 'disconnected']);
+
+    $this->actingAs($user)->post(route('leads.messages.store', sendArgs($team, $lead)), ['body' => 'Hi'])
+        ->assertSessionHasErrors('body');
+
+    expect(Message::count())->toBe(0);
+});
+
+test('a team cannot go past the daily whatsapp limit', function () {
+    Queue::fake();
+    config(['prospecting.whatsapp_daily_messages' => 1]);
     [$user, $team, $lead] = messagingSetup();
 
-    $this->actingAs($user)->post(route('leads.messages.store', sendArgs($team, $lead)), ['channel' => 'sms', 'body' => 'Hi']);
+    $url = route('leads.messages.store', sendArgs($team, $lead));
+    $this->actingAs($user)->post($url, ['body' => 'One']);
+    $this->actingAs($user)->post($url, ['body' => 'Two'])->assertSessionHasErrors('body');
 
-    expect(Message::first()->status)->toBe(MessageStatus::Failed)
-        ->and($lead->refresh()->messaging_opted_out_at)->not->toBeNull();
-
-    Carbon::setTestNow();
+    expect(Message::count())->toBe(1);
 });
 
 test('a server error keeps the message queued so the job can retry', function () {
     Carbon::setTestNow('2026-06-10 15:00:00');
-    Http::fake(['zernio.com/*' => Http::response(['error' => 'down'], 503)]);
+    config(['services.unipile.api_key' => 'key']);
+    Http::fake(['api.unipile.com/*' => Http::response(['detail' => 'down'], 503)]);
     [$user, $team, $lead] = messagingSetup();
 
     $message = Message::create([
-        'team_id' => $team->id, 'lead_id' => $lead->id, 'channel' => 'sms', 'direction' => 'out',
+        'team_id' => $team->id, 'lead_id' => $lead->id, 'channel' => 'whatsapp', 'direction' => 'out',
         'status' => 'queued', 'body' => 'Hi', 'phone' => '+15551234567',
     ]);
 
@@ -218,8 +281,8 @@ test('the monthly message allowance is enforced', function () {
     $team->forceFill(['plan_id' => Plan::factory()->withAllFeatures()->limited(['messages' => 1])->create()->id])->save();
 
     $url = route('leads.messages.store', sendArgs($team, $lead));
-    $this->actingAs($user)->post($url, ['channel' => 'sms', 'body' => 'One']);
-    $this->actingAs($user)->post($url, ['channel' => 'sms', 'body' => 'Two']);
+    $this->actingAs($user)->post($url, ['body' => 'One']);
+    $this->actingAs($user)->post($url, ['body' => 'Two']);
 
     expect(Message::count())->toBe(1);
 });
@@ -229,12 +292,59 @@ test('messaging is blocked when the plan leaves it out', function () {
     [$user, $team, $lead] = messagingSetup();
     $team->forceFill(['plan_id' => Plan::factory()->create(['features' => []])->id])->save();
 
-    $this->actingAs($user)->post(route('leads.messages.store', sendArgs($team, $lead)), ['channel' => 'sms', 'body' => 'Hi']);
+    $this->actingAs($user)->post(route('leads.messages.store', sendArgs($team, $lead)), ['body' => 'Hi']);
 
     expect(Message::count())->toBe(0);
 });
 
-test('webhooks need a valid signature', function () {
+test('unipile webhooks need a valid signature', function () {
+    Queue::fake();
+    messagingSetup();
+
+    unipileSignedWebhook($this, ['type' => 'message.new'], 'wrong-secret')->assertUnauthorized();
+
+    Queue::assertNothingPushed();
+});
+
+test('a whatsapp reply is stored, and STOP opts the contact out', function () {
+    [, , $lead] = messagingSetup();
+
+    $reply = fn (string $text, string $id) => unipileSignedWebhook($this, [
+        'type' => 'message.new', 'id' => 'evt-'.$id, 'account_id' => 'uni_1',
+        'payload' => ['id' => $id, 'chat_id' => 'chat_1', 'text' => $text, 'sender_id' => '15551234567@s.whatsapp.net', 'is_sender' => false],
+    ])->assertOk();
+
+    $reply('Sounds good', 'in_1');
+    $reply('STOP', 'in_2');
+
+    expect(Message::where('direction', 'in')->count())->toBe(2)
+        ->and($lead->refresh()->messaging_opted_out_at)->not->toBeNull();
+
+    $reply('START', 'in_3');
+
+    expect($lead->refresh()->messaging_opted_out_at)->toBeNull();
+});
+
+test('messages typed on the owners own phone are not stored as replies', function () {
+    messagingSetup();
+
+    unipileSignedWebhook($this, [
+        'type' => 'message.new', 'account_id' => 'uni_1',
+        'payload' => ['id' => 'out_1', 'chat_id' => 'chat_1', 'text' => 'sent by me', 'sender_id' => '15550001111@s.whatsapp.net', 'is_sender' => true],
+    ])->assertOk();
+
+    expect(Message::count())->toBe(0);
+});
+
+test('being signed out of whatsapp marks the connection as lost', function () {
+    [, $team, , $account] = messagingSetup();
+
+    unipileSignedWebhook($this, ['type' => 'account.status.disconnected', 'account_id' => 'uni_1', 'payload' => ['account_id' => 'uni_1']])->assertOk();
+
+    expect($account->refresh()->whatsappConnected())->toBeFalse();
+});
+
+test('zernio webhooks need a valid signature', function () {
     Queue::fake();
     [, , , $account] = messagingSetup();
 

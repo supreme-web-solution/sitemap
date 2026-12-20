@@ -54,6 +54,7 @@ use App\Http\Controllers\Mail\MailInboxController;
 use App\Http\Controllers\Messaging\LeadConsentController;
 use App\Http\Controllers\Messaging\LeadMessageController;
 use App\Http\Controllers\Messaging\MessagingAccountController;
+use App\Http\Controllers\Messaging\UnipileWebhookController;
 use App\Http\Controllers\Messaging\ZernioWebhookController;
 use App\Http\Controllers\Outreach\EmailTemplateController;
 use App\Http\Controllers\Outreach\FollowUpSequenceController;
@@ -200,6 +201,7 @@ Route::post('webhooks/paypal/{key}', PayPalWebhookController::class)->name('webh
 Route::post('webhooks/paystack/{key}', PaystackWebhookController::class)->name('webhooks.paystack');
 Route::post('webhooks/flutterwave/{key}', FlutterwaveWebhookController::class)->name('webhooks.flutterwave');
 Route::post('webhooks/zernio/{key}', ZernioWebhookController::class)->name('webhooks.zernio');
+Route::post('webhooks/unipile', UnipileWebhookController::class)->name('webhooks.unipile');
 Route::post('webhooks/zernio/command-center', CommandCenterZernioWebhookController::class)
     ->name('webhooks.zernio.command-center');
 
@@ -519,6 +521,8 @@ Route::prefix('{current_team}')
         Route::delete('payments/{provider}', [PaymentAccountController::class, 'destroy'])->name('payments.disconnect');
         Route::get('messaging', [MessagingAccountController::class, 'index'])->name('messaging.index');
         Route::put('messaging', [MessagingAccountController::class, 'store'])->name('messaging.store');
+        Route::post('messaging/whatsapp/connect', [MessagingAccountController::class, 'connect'])->name('messaging.whatsapp.connect');
+        Route::get('messaging/whatsapp/callback', [MessagingAccountController::class, 'callback'])->name('messaging.whatsapp.callback');
         Route::delete('messaging', [MessagingAccountController::class, 'destroy'])->name('messaging.destroy');
         Route::post('leads/{lead}/messages', [LeadMessageController::class, 'store'])->middleware('throttle:outreach')->name('leads.messages.store');
         Route::put('leads/{lead}/messaging-consent', [LeadConsentController::class, 'store'])->name('leads.consent.store');

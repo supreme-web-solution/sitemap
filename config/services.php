@@ -33,6 +33,17 @@ return [
         'api_key' => env('ZERNIO_API_KEY'),
     ],
 
+    /*
+    | Unipile — connects a customer's own WhatsApp (scan a QR code) so they can message leads from it.
+    | Add the webhook https://YOUR-APP-HOST/webhooks/unipile in the Unipile dashboard (message.new,
+    | account.status.disconnected, account.remove).
+    */
+    'unipile' => [
+        'base_url' => env('UNIPILE_BASE_URL', 'https://api.unipile.com/v2'),
+        'api_key' => env('UNIPILE_API_KEY'),
+        'webhook_secret' => env('UNIPILE_WEBHOOK_SECRET'),
+    ],
+
     'mindcase' => [
         'key' => env('MINDCASE_API_KEY'),
         'base_url' => env('MINDCASE_BASE_URL', 'https://api.mindcase.co/v1'),
