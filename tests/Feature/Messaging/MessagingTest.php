@@ -547,3 +547,21 @@ test('another teams conversation cannot be deleted', function () {
 
     expect(Message::count())->toBe(1);
 });
+
+test('a send whose answer holds nested or unexpected values is still marked sent exactly once', function () {
+    Carbon::setTestNow('2026-06-10 15:00:00');
+    config(['services.unipile.api_key' => 'key']);
+    Http::fake(['api.unipile.com/*' => Http::response(['object' => 'Chat', 'id' => 'chat_9', 'chat_id' => ['x' => 1], 'message_id' => ['y' => 2], 'message' => ['id' => 'msg_9']])]);
+    [$user, $team, $lead] = messagingSetup();
+
+    $this->actingAs($user)->post(route('leads.messages.store', sendArgs($team, $lead)), ['body' => 'Hello']);
+
+    $message = Message::first();
+
+    expect($message->status)->toBe(MessageStatus::Sent)
+        ->and($message->external_id)->toBe('msg_9')
+        ->and($message->external_conversation_id)->toBe('chat_9');
+    Http::assertSentCount(1);
+
+    Carbon::setTestNow();
+});

@@ -5,6 +5,7 @@ namespace App\Services\Messaging;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -80,13 +81,32 @@ class UnipileClient
                 'users_ids' => ltrim($e164, '+').'@s.whatsapp.net',
             ], sending: true);
 
-        $id = $result['message_id'] ?? $result['id'] ?? null;
-        $conversation = $result['chat_id'] ?? ($chatId !== null && $chatId !== '' ? $chatId : null);
+        // The message is already delivered at this point, so reading the answer must never throw.
+        $conversation = $this->firstText($result, ['chat_id', 'chat.id', 'chat_provider_id', 'id']) ?? ($chatId !== null && $chatId !== '' ? $chatId : null);
 
         return [
-            'id' => filled($id) ? (string) $id : null,
-            'conversationId' => filled($conversation) ? (string) $conversation : null,
+            'id' => $this->firstText($result, ['message_id', 'message.id', 'last_message.id', 'provider_id']),
+            'conversationId' => $conversation,
         ];
+    }
+
+    /**
+     * The first of the given keys that holds a plain text or number value.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  list<string>  $keys
+     */
+    private function firstText(array $data, array $keys): ?string
+    {
+        foreach ($keys as $key) {
+            $value = Arr::get($data, $key);
+
+            if ((is_string($value) && $value !== '') || is_int($value)) {
+                return (string) $value;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -161,7 +181,7 @@ class UnipileClient
         }
 
         if ($sending) {
-            Log::info('[WhatsApp] send answered', ['path' => $path, 'status' => $response->status(), 'seconds' => round(microtime(true) - $started, 1)]);
+            Log::info('[WhatsApp] send answered', ['path' => $path, 'status' => $response->status(), 'seconds' => round(microtime(true) - $started, 1), 'keys' => array_keys((array) $response->json())]);
         }
 
         $this->check($response);
