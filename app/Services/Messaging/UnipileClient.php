@@ -147,6 +147,8 @@ class UnipileClient
             throw new MessagingException(__('Messaging is not available right now. Try again later.'));
         }
 
+        $started = microtime(true);
+
         try {
             $response = $method === 'get' ? $this->http()->get($path, $payload) : $this->http($sending ? 90 : 30)->{$method}($path, $payload);
         } catch (ConnectionException $exception) {
@@ -156,6 +158,10 @@ class UnipileClient
             throw $sending
                 ? new MessagingException(__('We could not confirm this message was delivered. Check WhatsApp before sending it again.'))
                 : new MessagingException(__('The messaging service could not be reached.'), retryable: true);
+        }
+
+        if ($sending) {
+            Log::info('[WhatsApp] send answered', ['path' => $path, 'status' => $response->status(), 'seconds' => round(microtime(true) - $started, 1)]);
         }
 
         $this->check($response);
