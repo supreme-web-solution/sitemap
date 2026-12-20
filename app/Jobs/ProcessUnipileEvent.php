@@ -8,11 +8,15 @@ use App\Enums\MessageStatus;
 use App\Models\Lead;
 use App\Models\Message;
 use App\Models\MessagingAccount;
+use App\Models\Team;
+use App\Services\Messaging\MessagingException;
+use App\Services\Messaging\WhatsAppConnector;
 use App\Support\PhoneNumber;
 use App\Support\Queues;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class ProcessUnipileEvent implements ShouldQueue
@@ -42,7 +46,10 @@ class ProcessUnipileEvent implements ShouldQueue
         $event = strtolower((string) ($this->payload['type'] ?? $this->payload['event'] ?? ''));
         $data = is_array($this->payload['payload'] ?? null) ? $this->payload['payload'] : $this->payload;
 
+        Log::info('[WhatsApp] processing event', ['team_id' => $this->teamId, 'type' => $event]);
+
         match (true) {
+            $event === 'account.add' => $this->linkNewAccount($data),
             $event === 'message.new' => $this->storeReply($data),
             in_array($event, ['account.status.disconnected', 'account.status.errored', 'account.remove'], true) => $this->setStatus('disconnected'),
             in_array($event, ['account.status.running', 'account.reconnect'], true) => $this->setStatus('connected'),
@@ -96,6 +103,25 @@ class ProcessUnipileEvent implements ShouldQueue
             $lead->forceFill(['messaging_opted_out_at' => now()])->save();
         } elseif (in_array($word, ProcessZernioEvent::START_WORDS, true)) {
             $lead->forceFill(['messaging_opted_out_at' => null, 'messaging_consent_at' => now()])->save();
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function linkNewAccount(array $data): void
+    {
+        $accountId = (string) ($data['account_id'] ?? $this->payload['account_id'] ?? '');
+        $team = Team::query()->find($this->teamId);
+
+        if ($accountId === '' || $team === null) {
+            return;
+        }
+
+        try {
+            app(WhatsAppConnector::class)->link($team, $accountId, 'webhook');
+        } catch (MessagingException $exception) {
+            Log::error('[WhatsApp] linking from webhook failed', ['team_id' => $this->teamId, 'account_id' => $accountId, 'error' => $exception->getMessage()]);
         }
     }
 

@@ -6,6 +6,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Unipile: links a customer's own WhatsApp (QR code scan) and sends from it.
@@ -160,6 +161,8 @@ class UnipileClient
         if ($response->successful()) {
             return;
         }
+
+        Log::warning('[WhatsApp] Unipile request failed', ['url' => $response->effectiveUri()?->getPath(), 'status' => $response->status(), 'body' => mb_substr($response->body(), 0, 500)]);
 
         $detail = (string) ($response->json('detail') ?? $response->json('title') ?? $response->json('message') ?? 'Request failed');
 

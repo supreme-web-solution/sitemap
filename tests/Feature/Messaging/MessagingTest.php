@@ -396,3 +396,21 @@ test('members cannot change messaging settings', function () {
         'timezone' => 'America/Chicago', 'quiet_start_hour' => 20, 'quiet_end_hour' => 9,
     ])->assertForbidden();
 });
+
+test('the account.add webhook links a new whatsapp even when the return link carries no account id', function () {
+    config(['services.unipile.api_key' => 'key']);
+    Http::fake(['api.unipile.com/*/accounts/uni_7' => Http::response(['id' => 'uni_7', 'name' => '15557776666@s.whatsapp.net'])]);
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+
+    $this->actingAs($user)->get(route('messaging.whatsapp.callback', $team->slug))->assertRedirect(route('messaging.index', $team->slug));
+    expect($team->refresh()->messagingAccount)->toBeNull();
+
+    unipileSignedWebhook($this, [
+        'type' => 'account.add', 'id' => 'evt-add',
+        'payload' => ['account_id' => 'uni_7', 'state' => 'team:'.$team->id],
+    ])->assertOk();
+
+    expect($team->refresh()->messagingAccount->whatsappConnected())->toBeTrue()
+        ->and($team->messagingAccount->whatsapp_number)->toBe('15557776666');
+});

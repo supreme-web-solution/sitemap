@@ -4,15 +4,16 @@ namespace App\Http\Controllers\Messaging;
 
 use App\Enums\PlanFeature;
 use App\Http\Controllers\Controller;
-use App\Models\MessagingAccount;
 use App\Models\Team;
 use App\Services\Billing\UsageMeter;
 use App\Services\Messaging\MessagingException;
 use App\Services\Messaging\UnipileClient;
+use App\Services\Messaging\WhatsAppConnector;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -55,11 +56,13 @@ class MessagingAccountController extends Controller
         try {
             $link = $unipile->whatsappConnectLink(route('messaging.whatsapp.callback', $currentTeam->slug), 'team:'.$currentTeam->id);
         } catch (MessagingException $exception) {
+            Log::error('[WhatsApp] could not create the QR link', ['team_id' => $currentTeam->id, 'error' => $exception->getMessage()]);
             Inertia::flash('toast', ['type' => 'error', 'message' => $exception->getMessage()]);
 
             return back();
         }
 
+        Log::info('[WhatsApp] QR link created', ['team_id' => $currentTeam->id]);
         Cache::put($this->pendingKey($currentTeam), $state, now()->addHours(2));
 
         return Inertia::location($link['url']);
@@ -68,49 +71,43 @@ class MessagingAccountController extends Controller
     /**
      * The user comes back here after scanning the QR code.
      */
-    public function callback(Request $request, Team $currentTeam, UnipileClient $unipile): RedirectResponse
+    public function callback(Request $request, Team $currentTeam, WhatsAppConnector $connector): RedirectResponse
     {
         Gate::authorize('update', $currentTeam);
 
-        $accountId = trim((string) $request->query('account_id', ''));
+        Log::info('[WhatsApp] returned from QR page', ['team_id' => $currentTeam->id, 'query' => $request->query()]);
 
-        if ($request->query('error_type') !== null || $accountId === '' || ! Cache::pull($this->pendingKey($currentTeam))) {
+        $accountId = trim((string) ($request->query('account_id') ?? $request->query('accountId') ?? $request->query('id') ?? ''));
+        Cache::forget($this->pendingKey($currentTeam));
+
+        if ($request->query('error_type') !== null || $request->query('error') !== null) {
+            Log::warning('[WhatsApp] QR sign-in failed', ['team_id' => $currentTeam->id, 'query' => $request->query()]);
             Inertia::flash('toast', ['type' => 'error', 'message' => __('WhatsApp was not connected. Please try again.')]);
 
             return to_route('messaging.index', $currentTeam->slug);
         }
 
-        if (MessagingAccount::query()->where('unipile_account_id', $accountId)->where('team_id', '!=', $currentTeam->id)->exists()) {
-            Inertia::flash('toast', ['type' => 'error', 'message' => __('This WhatsApp number is connected to another team.')]);
+        if ($accountId === '') {
+            // Unipile also tells us through its webhook, which may already have saved the account.
+            Log::warning('[WhatsApp] no account id on the return link; relying on the webhook', ['team_id' => $currentTeam->id]);
+
+            if ($currentTeam->messagingAccount?->whatsappConnected()) {
+                Inertia::flash('toast', ['type' => 'success', 'message' => __('WhatsApp connected.')]);
+            } else {
+                Inertia::flash('toast', ['type' => 'info', 'message' => __('Finishing the connection. Refresh this page in a moment.')]);
+            }
 
             return to_route('messaging.index', $currentTeam->slug);
         }
 
         try {
-            $details = $unipile->account($accountId);
+            $connector->link($currentTeam, $accountId, 'redirect');
         } catch (MessagingException $exception) {
+            Log::error('[WhatsApp] linking failed', ['team_id' => $currentTeam->id, 'account_id' => $accountId, 'error' => $exception->getMessage()]);
             Inertia::flash('toast', ['type' => 'error', 'message' => $exception->getMessage()]);
 
             return to_route('messaging.index', $currentTeam->slug);
         }
-
-        $existing = $currentTeam->messagingAccount;
-
-        if ($existing?->unipile_account_id !== null && $existing->unipile_account_id !== $accountId) {
-            $unipile->deleteAccount($existing->unipile_account_id);
-        }
-
-        $number = collect([$details['phone_number'] ?? null, $details['identifier'] ?? null, $details['name'] ?? null])
-            ->first(fn ($value) => is_string($value) && $value !== '');
-
-        $currentTeam->messagingAccount()->updateOrCreate([], [
-            'unipile_account_id' => $accountId,
-            'whatsapp_number' => $number === null ? null : Str::before($number, '@'),
-            'whatsapp_status' => 'connected',
-            'timezone' => $existing?->timezone ?? config('app.timezone'),
-            'webhook_key' => $existing?->webhook_key ?? Str::random(32),
-            'webhook_secret' => $existing?->webhook_secret ?? Str::random(40),
-        ]);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('WhatsApp connected.')]);
 
