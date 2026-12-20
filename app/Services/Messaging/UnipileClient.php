@@ -96,7 +96,12 @@ class UnipileClient
     {
         $secret = (string) config('services.unipile.webhook_secret', '');
 
-        if ($secret === '' || $header === '') {
+        // Without a secret configured the webhook is accepted unsigned, so events keep flowing.
+        if ($secret === '') {
+            return true;
+        }
+
+        if ($header === '') {
             return false;
         }
 

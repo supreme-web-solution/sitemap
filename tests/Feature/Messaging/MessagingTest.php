@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\MessageStatus;
+use App\Jobs\ProcessUnipileEvent;
 use App\Jobs\ProcessZernioEvent;
 use App\Jobs\SendLeadMessage;
 use App\Models\Lead;
@@ -465,4 +466,46 @@ test('the whatsapp inbox search narrows the list', function () {
 
     $this->actingAs($user)->get(route('messaging.inbox', [$team->slug, 'search' => 'zzzz-nobody']))
         ->assertInertia(fn ($page) => $page->has('conversations.data', 0));
+});
+
+test('unsigned unipile webhooks are accepted on either url when no secret is configured', function () {
+    config(['services.unipile.webhook_secret' => null]);
+    Queue::fake();
+    messagingSetup();
+    $payload = ['type' => 'message.new', 'account_id' => 'uni_1', 'payload' => ['id' => 'm1', 'chat_id' => 'c1', 'text' => 'hi', 'sender_id' => '15551234567@s.whatsapp.net']];
+
+    $this->postJson(route('webhooks.unipile'), $payload)->assertOk();
+    $this->postJson('/unipile/callback', [...$payload, 'id' => 'evt-2'])->assertOk();
+
+    Queue::assertPushed(ProcessUnipileEvent::class, 2);
+});
+
+test('a new chat saves the number as a lead with consent and opens its thread', function () {
+    [$user, $team] = messagingSetup();
+
+    $response = $this->actingAs($user)->post(route('messaging.inbox.start', $team->slug), ['phone' => '+234 903 680 2727', 'name' => 'Ada', 'agreed' => true]);
+
+    $lead = Lead::where('team_id', $team->id)->where('phone_e164', '+2349036802727')->sole();
+
+    $response->assertRedirect(route('messaging.inbox', [$team->slug, 'lead' => $lead->id]));
+    expect($lead->name)->toBe('Ada')->and($lead->messaging_consent_at)->not->toBeNull();
+
+    $this->actingAs($user)->post(route('messaging.inbox.start', $team->slug), ['phone' => '2349036802727', 'agreed' => true]);
+
+    expect(Lead::where('team_id', $team->id)->where('phone_e164', '+2349036802727')->count())->toBe(1);
+});
+
+test('a new chat needs the consent box and a full number', function () {
+    [$user, $team] = messagingSetup();
+
+    $this->actingAs($user)->post(route('messaging.inbox.start', $team->slug), ['phone' => '+2349036802727'])->assertSessionHasErrors('agreed');
+    $this->actingAs($user)->post(route('messaging.inbox.start', $team->slug), ['phone' => '12', 'agreed' => true])->assertSessionHasErrors('phone');
+});
+
+test('a new chat does not clear an opt-out', function () {
+    [$user, $team, $lead] = messagingSetup(leadAttributes: ['phone' => '+2349036802727', 'messaging_consent_at' => null, 'messaging_opted_out_at' => now()]);
+
+    $this->actingAs($user)->post(route('messaging.inbox.start', $team->slug), ['phone' => '+2349036802727', 'agreed' => true]);
+
+    expect($lead->refresh()->messaging_opted_out_at)->not->toBeNull()->and($lead->messaging_consent_at)->toBeNull();
 });

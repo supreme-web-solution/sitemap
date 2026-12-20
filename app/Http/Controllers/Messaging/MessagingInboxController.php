@@ -4,14 +4,18 @@ namespace App\Http\Controllers\Messaging;
 
 use App\Enums\MessageChannel;
 use App\Enums\PlanFeature;
+use App\Enums\UsageMetric;
 use App\Http\Controllers\Controller;
 use App\Models\Lead;
 use App\Models\Message;
 use App\Models\Team;
 use App\Services\Billing\UsageMeter;
+use App\Support\PhoneNumber;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -101,6 +105,46 @@ class MessagingInboxController extends Controller
             ]),
             'selected' => $selected,
         ]);
+    }
+
+    /**
+     * Start a chat with a number that is not a lead yet: save it as a lead and open the thread.
+     */
+    public function start(Request $request, Team $currentTeam, UsageMeter $usage): RedirectResponse
+    {
+        $usage->ensureFeature($currentTeam, PlanFeature::Messaging);
+
+        $data = $request->validate([
+            'phone' => ['required', 'string', 'max:40'],
+            'name' => ['nullable', 'string', 'max:255'],
+            'agreed' => ['accepted'],
+        ], ['agreed.accepted' => __('Confirm this person agreed to receive WhatsApp messages from you.')]);
+
+        $e164 = PhoneNumber::e164($data['phone']);
+
+        if ($e164 === null || strlen($e164) < 9) {
+            throw ValidationException::withMessages(['phone' => __('Enter the full WhatsApp number with its country code.')]);
+        }
+
+        $lead = Lead::query()->where('team_id', $currentTeam->id)->where('phone_e164', $e164)->orderBy('id')->first();
+
+        if ($lead === null) {
+            $usage->consume($currentTeam, UsageMetric::Leads);
+
+            $lead = new Lead;
+            $lead->forceFill([
+                'team_id' => $currentTeam->id,
+                'place_id' => 'manual-'.Str::uuid(),
+                'name' => filled($data['name'] ?? null) ? $data['name'] : $e164,
+                'phone' => $e164,
+            ])->save();
+        }
+
+        if ($lead->messaging_opted_out_at === null && $lead->messaging_consent_at === null) {
+            $lead->forceFill(['messaging_consent_at' => now()])->save();
+        }
+
+        return to_route('messaging.inbox', ['current_team' => $currentTeam->slug, 'lead' => $lead->id]);
     }
 
     /**

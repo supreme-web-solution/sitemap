@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm, usePage, usePoll } from '@inertiajs/vue3';
-import { ArrowLeft, MessageSquareText, Search } from '@lucide/vue';
+import { ArrowLeft, MessageSquareText, Plus, Search } from '@lucide/vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { destroy as removeConsent, store as recordConsent } from '@/routes/leads
 import { edit as editLead } from '@/routes/leads';
 import { store as sendMessage } from '@/routes/leads/messages';
 import { index as messagingIndex, inbox } from '@/routes/messaging';
+import { start as startChat } from '@/routes/messaging/inbox';
 
 type Conversation = {
     leadId: number;
@@ -47,6 +48,17 @@ const teamSlug = computed(() => page.props.currentTeam?.slug ?? '');
 const query = ref(props.search);
 const scroller = ref<HTMLElement | null>(null);
 const form = useForm({ body: '' });
+const newChatOpen = ref(false);
+const newChat = useForm({ phone: '', name: '', agreed: false });
+
+const beginChat = () => {
+    newChat.post(startChat.url(teamSlug.value), {
+        onSuccess: () => {
+            newChat.reset();
+            newChatOpen.value = false;
+        },
+    });
+};
 
 const palette = ['#7c3aed', '#0891b2', '#059669', '#d97706', '#db2777', '#4f46e5'];
 const colorFor = (name: string) => palette[[...name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % palette.length];
@@ -100,10 +112,48 @@ const statusClass: Record<string, string> = {
             <span v-if="unreadTotal > 0" class="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
                 {{ unreadTotal }} unread
             </span>
+            <Button v-if="available && connected" size="sm" class="ml-auto" @click="newChatOpen = !newChatOpen">
+                <Plus /> New chat
+            </Button>
             <Link v-if="available && !connected" :href="messagingIndex.url(teamSlug)" class="text-sm text-amber-600 underline">
                 Connect WhatsApp to start
             </Link>
         </div>
+
+        <form v-if="newChatOpen" class="panel grid shrink-0 gap-3 p-4 sm:grid-cols-2" @submit.prevent="beginChat">
+            <div class="grid gap-1">
+                <label for="new-chat-phone" class="text-sm font-medium">WhatsApp number</label>
+                <input
+                    id="new-chat-phone"
+                    v-model="newChat.phone"
+                    type="tel"
+                    placeholder="+234 903 680 2727"
+                    class="rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                    autocomplete="off"
+                />
+                <InputError :message="newChat.errors.phone" />
+            </div>
+            <div class="grid gap-1">
+                <label for="new-chat-name" class="text-sm font-medium">Name (optional)</label>
+                <input
+                    id="new-chat-name"
+                    v-model="newChat.name"
+                    type="text"
+                    class="rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                    autocomplete="off"
+                />
+                <InputError :message="newChat.errors.name" />
+            </div>
+            <label class="flex items-start gap-2 text-sm sm:col-span-2">
+                <input v-model="newChat.agreed" type="checkbox" class="mt-1" />
+                <span>This person agreed to receive WhatsApp messages from me.</span>
+            </label>
+            <InputError class="sm:col-span-2" :message="newChat.errors.agreed" />
+            <div class="flex gap-2 sm:col-span-2">
+                <Button type="submit" size="sm" :disabled="newChat.processing">Start chat</Button>
+                <Button type="button" size="sm" variant="ghost" @click="newChatOpen = false">Cancel</Button>
+            </div>
+        </form>
 
         <p v-if="!available" class="panel p-4 text-sm text-amber-700 dark:text-amber-300">
             Messaging is not included in your plan.

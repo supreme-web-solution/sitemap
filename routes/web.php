@@ -204,6 +204,7 @@ Route::post('webhooks/paystack/{key}', PaystackWebhookController::class)->name('
 Route::post('webhooks/flutterwave/{key}', FlutterwaveWebhookController::class)->name('webhooks.flutterwave');
 Route::post('webhooks/zernio/{key}', ZernioWebhookController::class)->name('webhooks.zernio');
 Route::post('webhooks/unipile', UnipileWebhookController::class)->name('webhooks.unipile');
+Route::post('unipile/callback', UnipileWebhookController::class)->name('webhooks.unipile.callback');
 Route::post('webhooks/zernio/command-center', CommandCenterZernioWebhookController::class)
     ->name('webhooks.zernio.command-center');
 
@@ -528,6 +529,7 @@ Route::prefix('{current_team}')
         Route::get('messaging/whatsapp/callback', [MessagingAccountController::class, 'callback'])->name('messaging.whatsapp.callback');
         Route::delete('messaging', [MessagingAccountController::class, 'destroy'])->name('messaging.destroy');
         Route::get('messaging/inbox', [MessagingInboxController::class, 'index'])->name('messaging.inbox');
+        Route::post('messaging/inbox/new', [MessagingInboxController::class, 'start'])->name('messaging.inbox.start');
         Route::post('leads/{lead}/messages', [LeadMessageController::class, 'store'])->middleware('throttle:outreach')->name('leads.messages.store');
         Route::put('leads/{lead}/messaging-consent', [LeadConsentController::class, 'store'])->name('leads.consent.store');
         Route::delete('leads/{lead}/messaging-consent', [LeadConsentController::class, 'destroy'])->name('leads.consent.destroy');
