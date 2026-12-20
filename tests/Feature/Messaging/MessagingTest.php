@@ -565,3 +565,35 @@ test('a send whose answer holds nested or unexpected values is still marked sent
 
     Carbon::setTestNow();
 });
+
+test('saving new quiet hours releases messages that were being held', function () {
+    Queue::fake();
+    Carbon::setTestNow(Carbon::parse('2026-06-10 22:00:00', 'UTC'));
+    [$user, $team, $lead, $account] = messagingSetup(['timezone' => 'UTC']);
+
+    $this->actingAs($user)->post(route('leads.messages.store', sendArgs($team, $lead)), ['body' => 'Late']);
+
+    $message = Message::first();
+    expect($message->send_after)->not->toBeNull();
+
+    $this->actingAs($user)->put(route('messaging.store', $team->slug), ['timezone' => 'Africa/Lagos', 'quiet_start_hour' => 0, 'quiet_end_hour' => 0])->assertRedirect();
+
+    expect($message->refresh()->send_after)->toBeNull();
+    Queue::assertPushed(SendLeadMessage::class, 2);
+
+    Carbon::setTestNow();
+});
+
+test('the lead panel and the toast tell the user when a message is held', function () {
+    Queue::fake();
+    Carbon::setTestNow(Carbon::parse('2026-06-10 23:30:00', 'America/New_York'));
+    [$user, $team, $lead] = messagingSetup();
+
+    $this->actingAs($user)->post(route('leads.messages.store', sendArgs($team, $lead)), ['body' => 'Late'])
+        ->assertSessionHas('inertia.flash_data.toast.message', fn ($message) => str_contains($message, '8:00 AM'));
+
+    $this->actingAs($user)->get(route('messaging.inbox', [$team->slug, 'lead' => $lead->id]))
+        ->assertInertia(fn ($page) => $page->whereNot('selected.messages.0.sendAfter', null));
+
+    Carbon::setTestNow();
+});

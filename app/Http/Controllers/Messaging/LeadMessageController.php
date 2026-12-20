@@ -89,9 +89,12 @@ class LeadMessageController extends Controller
             $request->user()->id,
         );
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => $sendAt === null
-            ? __('Message queued.')
-            : __('Message queued. It goes out when quiet hours end.')]);
+        Inertia::flash('toast', $sendAt === null
+            ? ['type' => 'success', 'message' => __('Message queued.')]
+            : ['type' => 'info', 'message' => __('It is quiet hours, so this message is scheduled for :time (:zone). Change quiet hours on the Messaging page to send sooner.', [
+                'time' => $sendAt->copy()->setTimezone($account->timezone)->format('g:i A'),
+                'zone' => $account->timezone,
+            ])]);
 
         return back();
     }

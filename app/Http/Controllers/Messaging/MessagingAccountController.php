@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers\Messaging;
 
+use App\Enums\MessageStatus;
 use App\Enums\PlanFeature;
 use App\Http\Controllers\Controller;
+use App\Jobs\SendLeadMessage;
+use App\Models\Message;
+use App\Models\MessagingAccount;
 use App\Models\Team;
 use App\Services\Billing\UsageMeter;
 use App\Services\Messaging\MessagingException;
@@ -136,7 +140,10 @@ class MessagingAccountController extends Controller
 
         abort_if($currentTeam->messagingAccount === null, 404);
 
-        $currentTeam->messagingAccount->update($data);
+        $account = $currentTeam->messagingAccount;
+        $account->update($data);
+
+        $this->rescheduleHeldMessages($account);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Quiet hours saved.')]);
 
@@ -161,6 +168,25 @@ class MessagingAccountController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Messaging disconnected.')]);
 
         return back();
+    }
+
+    /**
+     * Messages still waiting follow the new hours: sent now if it is allowed, otherwise held until the new end time.
+     */
+    private function rescheduleHeldMessages(MessagingAccount $account): void
+    {
+        Message::query()
+            ->where('team_id', $account->team_id)
+            ->where('direction', Message::OUTBOUND)
+            ->where('status', MessageStatus::Queued)
+            ->whereNotNull('send_after')
+            ->each(function (Message $message) use ($account) {
+                $sendAt = $account->isQuiet() ? $account->nextSendableAt() : null;
+
+                $message->forceFill(['send_after' => $sendAt])->save();
+
+                SendLeadMessage::dispatch($message)->delay($sendAt);
+            });
     }
 
     private function pendingKey(Team $team): string

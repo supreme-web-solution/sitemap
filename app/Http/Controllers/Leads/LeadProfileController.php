@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Leads;
 
 use App\Actions\Sites\DispatchSiteGeneration;
 use App\Enums\LostReason;
+use App\Enums\MessageStatus;
 use App\Enums\PlanFeature;
 use App\Enums\SiteGenerationStatus;
 use App\Enums\SiteVibe;
@@ -202,6 +203,7 @@ class LeadProfileController extends Controller
                 'status' => $message->status->value,
                 'body' => $message->body,
                 'error' => $message->error,
+                'sendAfter' => $message->status === MessageStatus::Queued ? $message->send_after?->toISOString() : null,
                 'at' => ($message->sent_at ?? $message->created_at)->toISOString(),
             ]),
         ];

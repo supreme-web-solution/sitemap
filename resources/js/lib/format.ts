@@ -92,3 +92,6 @@ export const slugify = (value: string): string =>
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '')
         .slice(0, 60);
+
+export const scheduledLabel = (iso: string | null): string | null =>
+    iso ? `Scheduled for ${new Date(iso).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : null;

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatRelativeTime } from '@/lib/format';
+import { formatRelativeTime, scheduledLabel } from '@/lib/format';
 import { destroy as removeConsent, store as recordConsent } from '@/routes/leads/consent';
 import { edit as editLead } from '@/routes/leads';
 import { store as sendMessage } from '@/routes/leads/messages';
@@ -30,7 +30,7 @@ type Thread = {
     phone: string | null;
     consentAt: string | null;
     optedOutAt: string | null;
-    messages: { id: number; direction: string; status: string; body: string; error: string | null; at: string }[];
+    messages: { id: number; direction: string; status: string; body: string; error: string | null; sendAfter: string | null; at: string }[];
 };
 
 const props = defineProps<{
@@ -264,7 +264,7 @@ const statusClass: Record<string, string> = {
                         >
                             <p class="whitespace-pre-wrap break-words">{{ message.body }}</p>
                             <p class="mt-1 text-[10px]" :class="statusClass[message.status] ?? 'text-muted-foreground'">
-                                {{ formatRelativeTime(message.at) }}<span v-if="message.direction === 'out'"> · {{ message.status }}</span><span v-if="message.error"> · {{ message.error }}</span>
+                                {{ formatRelativeTime(message.at) }}<span v-if="message.direction === 'out'"> · {{ scheduledLabel(message.sendAfter) ?? message.status }}</span><span v-if="message.error"> · {{ message.error }}</span>
                             </p>
                         </div>
                     </div>

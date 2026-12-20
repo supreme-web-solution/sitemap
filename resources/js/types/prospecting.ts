@@ -767,6 +767,7 @@ export type LeadMessage = {
     status: 'queued' | 'sent' | 'delivered' | 'failed' | 'received';
     body: string;
     error: string | null;
+    sendAfter: string | null;
     at: string;
 };
 

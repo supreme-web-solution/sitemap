@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { index as messagingIndex } from '@/routes/messaging';
 import { destroy as removeConsent, store as recordConsent } from '@/routes/leads/consent';
 import { store as sendMessage } from '@/routes/leads/messages';
+import { scheduledLabel } from '@/lib/format';
 import type { LeadMessaging } from '@/types';
 
 const props = defineProps<{ leadId: number; messaging: LeadMessaging }>();
@@ -87,7 +88,7 @@ const statusClass: Record<string, string> = {
                 >
                     <p class="whitespace-pre-wrap break-words">{{ message.body }}</p>
                     <p class="mt-1 text-[11px]" :class="statusClass[message.status]">
-                        {{ message.status }}
+                        {{ scheduledLabel(message.sendAfter) ?? message.status }}
                         <span v-if="message.error"> · {{ message.error }}</span>
                     </p>
                 </li>
