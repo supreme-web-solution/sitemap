@@ -10,6 +10,7 @@ use App\Models\MessagingAccount;
 use App\Models\Plan;
 use App\Models\User;
 use App\Services\Messaging\MessagingException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -508,4 +509,22 @@ test('a new chat does not clear an opt-out', function () {
     $this->actingAs($user)->post(route('messaging.inbox.start', $team->slug), ['phone' => '+2349036802727', 'agreed' => true]);
 
     expect($lead->refresh()->messaging_opted_out_at)->not->toBeNull()->and($lead->messaging_consent_at)->toBeNull();
+});
+
+test('a whatsapp send that times out is not retried because it may already have been delivered', function () {
+    Carbon::setTestNow('2026-06-10 15:00:00');
+    config(['services.unipile.api_key' => 'key']);
+    Http::fake(['api.unipile.com/*' => fn () => throw new ConnectionException('timed out')]);
+    [, $team, $lead] = messagingSetup();
+    $message = Message::create([
+        'team_id' => $team->id, 'lead_id' => $lead->id, 'channel' => 'whatsapp', 'direction' => 'out',
+        'status' => 'queued', 'body' => 'Hi', 'phone' => '+15551234567',
+    ]);
+
+    (new SendLeadMessage($message))->handle();
+
+    expect($message->refresh()->status)->toBe(MessageStatus::Failed)
+        ->and($message->error)->toContain('Check WhatsApp');
+
+    Carbon::setTestNow();
 });

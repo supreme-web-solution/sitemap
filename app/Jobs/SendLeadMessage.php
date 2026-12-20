@@ -28,7 +28,7 @@ class SendLeadMessage implements ShouldQueue
     /**
      * The number of seconds the job can run before timing out.
      */
-    public int $timeout = 45;
+    public int $timeout = 120;
 
     /**
      * Seconds to wait before retrying after an exception.

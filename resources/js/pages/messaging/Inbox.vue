@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm, usePage, usePoll } from '@inertiajs/vue3';
-import { ArrowLeft, MessageSquareText, Plus, Search } from '@lucide/vue';
+import { ArrowLeft, LoaderCircle, MessageSquareText, Plus, Search } from '@lucide/vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { formatRelativeTime } from '@/lib/format';
 import { destroy as removeConsent, store as recordConsent } from '@/routes/leads/consent';
 import { edit as editLead } from '@/routes/leads';
@@ -112,7 +115,7 @@ const statusClass: Record<string, string> = {
             <span v-if="unreadTotal > 0" class="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
                 {{ unreadTotal }} unread
             </span>
-            <Button v-if="available && connected" size="sm" class="ml-auto" @click="newChatOpen = !newChatOpen">
+            <Button v-if="available && connected" size="sm" class="ml-auto" @click="newChatOpen = true">
                 <Plus /> New chat
             </Button>
             <Link v-if="available && !connected" :href="messagingIndex.url(teamSlug)" class="text-sm text-amber-600 underline">
@@ -120,40 +123,42 @@ const statusClass: Record<string, string> = {
             </Link>
         </div>
 
-        <form v-if="newChatOpen" class="panel grid shrink-0 gap-3 p-4 sm:grid-cols-2" @submit.prevent="beginChat">
-            <div class="grid gap-1">
-                <label for="new-chat-phone" class="text-sm font-medium">WhatsApp number</label>
-                <input
-                    id="new-chat-phone"
-                    v-model="newChat.phone"
-                    type="tel"
-                    placeholder="+234 903 680 2727"
-                    class="rounded-md border border-input bg-transparent px-3 py-2 text-sm"
-                    autocomplete="off"
-                />
-                <InputError :message="newChat.errors.phone" />
-            </div>
-            <div class="grid gap-1">
-                <label for="new-chat-name" class="text-sm font-medium">Name (optional)</label>
-                <input
-                    id="new-chat-name"
-                    v-model="newChat.name"
-                    type="text"
-                    class="rounded-md border border-input bg-transparent px-3 py-2 text-sm"
-                    autocomplete="off"
-                />
-                <InputError :message="newChat.errors.name" />
-            </div>
-            <label class="flex items-start gap-2 text-sm sm:col-span-2">
-                <input v-model="newChat.agreed" type="checkbox" class="mt-1" />
-                <span>This person agreed to receive WhatsApp messages from me.</span>
-            </label>
-            <InputError class="sm:col-span-2" :message="newChat.errors.agreed" />
-            <div class="flex gap-2 sm:col-span-2">
-                <Button type="submit" size="sm" :disabled="newChat.processing">Start chat</Button>
-                <Button type="button" size="sm" variant="ghost" @click="newChatOpen = false">Cancel</Button>
-            </div>
-        </form>
+        <Dialog v-model:open="newChatOpen">
+            <DialogContent class="max-w-md" data-test="new-chat-dialog">
+                <DialogHeader>
+                    <DialogTitle>Start a WhatsApp chat</DialogTitle>
+                    <DialogDescription>
+                        Enter the number with its country code. It is saved as a lead so the whole conversation stays on their profile.
+                    </DialogDescription>
+                </DialogHeader>
+
+                <form class="grid gap-4" @submit.prevent="beginChat">
+                    <div class="grid gap-2">
+                        <Label for="new-chat-phone">WhatsApp number</Label>
+                        <Input id="new-chat-phone" v-model="newChat.phone" type="tel" placeholder="+234 903 680 2727" autocomplete="off" autofocus />
+                        <InputError :message="newChat.errors.phone" />
+                    </div>
+                    <div class="grid gap-2">
+                        <Label for="new-chat-name">Name <span class="font-normal text-muted-foreground">(optional)</span></Label>
+                        <Input id="new-chat-name" v-model="newChat.name" type="text" placeholder="Who is this?" autocomplete="off" />
+                        <InputError :message="newChat.errors.name" />
+                    </div>
+                    <label class="flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-3 text-sm">
+                        <input v-model="newChat.agreed" type="checkbox" class="mt-0.5 size-4" />
+                        <span>This person agreed to receive WhatsApp messages from me.</span>
+                    </label>
+                    <InputError :message="newChat.errors.agreed" />
+
+                    <DialogFooter>
+                        <Button type="button" variant="ghost" @click="newChatOpen = false">Cancel</Button>
+                        <Button type="submit" :disabled="newChat.processing">
+                            <LoaderCircle v-if="newChat.processing" class="animate-spin" />
+                            Start chat
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
 
         <p v-if="!available" class="panel p-4 text-sm text-amber-700 dark:text-amber-300">
             Messaging is not included in your plan.

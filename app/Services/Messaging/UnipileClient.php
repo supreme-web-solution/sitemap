@@ -74,11 +74,11 @@ class UnipileClient
         $account = '/'.rawurlencode($accountId);
 
         $result = $chatId !== null && $chatId !== ''
-            ? $this->request('post', $account.'/chats/'.rawurlencode($chatId).'/messages/send', ['text' => $text])
+            ? $this->request('post', $account.'/chats/'.rawurlencode($chatId).'/messages/send', ['text' => $text], sending: true)
             : $this->request('post', $account.'/chats/send', [
                 'text' => $text,
                 'users_ids' => ltrim($e164, '+').'@s.whatsapp.net',
-            ]);
+            ], sending: true);
 
         $id = $result['message_id'] ?? $result['id'] ?? null;
         $conversation = $result['chat_id'] ?? ($chatId !== null && $chatId !== '' ? $chatId : null);
@@ -126,13 +126,13 @@ class UnipileClient
         return hash_equals(hash_hmac('sha256', $rawBody, $secret), $header);
     }
 
-    private function http(): PendingRequest
+    private function http(int $timeout = 30): PendingRequest
     {
         return Http::baseUrl(rtrim((string) config('services.unipile.base_url'), '/'))
             ->withHeaders(['X-API-KEY' => (string) config('services.unipile.api_key')])
             ->acceptJson()
             ->asJson()
-            ->timeout(30);
+            ->timeout($timeout);
     }
 
     /**
@@ -141,16 +141,21 @@ class UnipileClient
      *
      * @throws MessagingException
      */
-    private function request(string $method, string $path, array $payload = []): array
+    private function request(string $method, string $path, array $payload = [], bool $sending = false): array
     {
         if (! self::configured()) {
             throw new MessagingException(__('Messaging is not available right now. Try again later.'));
         }
 
         try {
-            $response = $method === 'get' ? $this->http()->get($path, $payload) : $this->http()->{$method}($path, $payload);
-        } catch (ConnectionException) {
-            throw new MessagingException(__('The messaging service could not be reached.'), retryable: true);
+            $response = $method === 'get' ? $this->http()->get($path, $payload) : $this->http($sending ? 90 : 30)->{$method}($path, $payload);
+        } catch (ConnectionException $exception) {
+            Log::warning('[WhatsApp] Unipile request did not finish', ['path' => $path, 'sending' => $sending, 'error' => $exception->getMessage()]);
+
+            // A send that timed out may still have been delivered, so trying again could message the person twice.
+            throw $sending
+                ? new MessagingException(__('We could not confirm this message was delivered. Check WhatsApp before sending it again.'))
+                : new MessagingException(__('The messaging service could not be reached.'), retryable: true);
         }
 
         $this->check($response);
