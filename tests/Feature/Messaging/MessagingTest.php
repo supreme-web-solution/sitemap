@@ -438,3 +438,31 @@ test('an already-exists return is refused when nobody started a connection', fun
 
     expect($user->currentTeam->refresh()->messagingAccount)->toBeNull();
 });
+
+test('the whatsapp inbox lists conversations with unread counts and marks them read when opened', function () {
+    [$user, $team, $lead] = messagingSetup();
+    Message::create(['team_id' => $team->id, 'lead_id' => $lead->id, 'channel' => 'whatsapp', 'direction' => 'out', 'status' => 'sent', 'body' => 'Hello', 'phone' => '+15551234567']);
+    Message::create(['team_id' => $team->id, 'lead_id' => $lead->id, 'channel' => 'whatsapp', 'direction' => 'in', 'status' => 'received', 'body' => 'Yes please', 'phone' => '+15551234567']);
+    $other = Lead::factory()->create(['phone' => '(555) 000-9999']);
+    Message::create(['team_id' => $other->team_id, 'lead_id' => $other->id, 'channel' => 'whatsapp', 'direction' => 'in', 'status' => 'received', 'body' => 'Not yours', 'phone' => '+15550009999']);
+
+    $this->actingAs($user)->get(route('messaging.inbox', $team->slug))
+        ->assertInertia(fn ($page) => $page->component('messaging/Inbox')
+            ->has('conversations.data', 1)
+            ->where('conversations.data.0.unread', 1)
+            ->where('unreadTotal', 1)
+            ->where('selected', null));
+
+    $this->actingAs($user)->get(route('messaging.inbox', [$team->slug, 'lead' => $lead->id]))
+        ->assertInertia(fn ($page) => $page->has('selected.messages', 2)->where('unreadTotal', 0));
+
+    expect(Message::where('lead_id', $lead->id)->whereNull('read_at')->where('direction', 'in')->count())->toBe(0);
+});
+
+test('the whatsapp inbox search narrows the list', function () {
+    [$user, $team, $lead] = messagingSetup();
+    Message::create(['team_id' => $team->id, 'lead_id' => $lead->id, 'channel' => 'whatsapp', 'direction' => 'in', 'status' => 'received', 'body' => 'Hi', 'phone' => '+15551234567']);
+
+    $this->actingAs($user)->get(route('messaging.inbox', [$team->slug, 'search' => 'zzzz-nobody']))
+        ->assertInertia(fn ($page) => $page->has('conversations.data', 0));
+});

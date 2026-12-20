@@ -358,7 +358,7 @@ class Lead extends Model
     }
 
     /**
-     * Get the SMS and WhatsApp messages exchanged with the lead.
+     * Get the WhatsApp messages exchanged with the lead.
      *
      * @return HasMany<Message, $this>
      */

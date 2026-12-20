@@ -54,10 +54,12 @@ use App\Http\Controllers\Mail\MailInboxController;
 use App\Http\Controllers\Messaging\LeadConsentController;
 use App\Http\Controllers\Messaging\LeadMessageController;
 use App\Http\Controllers\Messaging\MessagingAccountController;
+use App\Http\Controllers\Messaging\MessagingInboxController;
 use App\Http\Controllers\Messaging\UnipileWebhookController;
 use App\Http\Controllers\Messaging\ZernioWebhookController;
 use App\Http\Controllers\Outreach\EmailTemplateController;
 use App\Http\Controllers\Outreach\FollowUpSequenceController;
+use App\Http\Controllers\Outreach\SequenceActivityController;
 use App\Http\Controllers\Payments\FlutterwaveWebhookController;
 use App\Http\Controllers\Payments\PaymentAccountController;
 use App\Http\Controllers\Payments\PayPalWebhookController;
@@ -387,6 +389,7 @@ Route::prefix('{current_team}')
         Route::delete('email-templates/{emailTemplate}', [EmailTemplateController::class, 'destroy'])->name('email-templates.destroy');
 
         Route::get('sequences', [FollowUpSequenceController::class, 'index'])->name('sequences.index');
+        Route::get('sequences/activity', [SequenceActivityController::class, 'index'])->name('sequences.activity');
         Route::post('sequences/generate', [FollowUpSequenceController::class, 'generate'])->name('sequences.generate');
         Route::post('sequences', [FollowUpSequenceController::class, 'store'])->name('sequences.store');
         Route::put('sequences/{followUpSequence}', [FollowUpSequenceController::class, 'update'])->name('sequences.update');
@@ -524,6 +527,7 @@ Route::prefix('{current_team}')
         Route::post('messaging/whatsapp/connect', [MessagingAccountController::class, 'connect'])->name('messaging.whatsapp.connect');
         Route::get('messaging/whatsapp/callback', [MessagingAccountController::class, 'callback'])->name('messaging.whatsapp.callback');
         Route::delete('messaging', [MessagingAccountController::class, 'destroy'])->name('messaging.destroy');
+        Route::get('messaging/inbox', [MessagingInboxController::class, 'index'])->name('messaging.inbox');
         Route::post('leads/{lead}/messages', [LeadMessageController::class, 'store'])->middleware('throttle:outreach')->name('leads.messages.store');
         Route::put('leads/{lead}/messaging-consent', [LeadConsentController::class, 'store'])->name('leads.consent.store');
         Route::delete('leads/{lead}/messaging-consent', [LeadConsentController::class, 'destroy'])->name('leads.consent.destroy');

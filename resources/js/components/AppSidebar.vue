@@ -66,7 +66,7 @@ import { index as sequencesIndex } from '@/routes/sequences';
 import { index as invoicesIndex } from '@/routes/invoices';
 import { index as recurringIndex } from '@/routes/recurring-invoices';
 import { board as leadsBoard, index as leadsIndex } from '@/routes/leads';
-import { index as messagingIndex } from '@/routes/messaging';
+import { index as messagingIndex, inbox as messagingInbox } from '@/routes/messaging';
 import { index as packagesIndex } from '@/routes/packages';
 import { index as paymentsIndex } from '@/routes/payments';
 import { index as planIndex } from '@/routes/plan';
@@ -226,6 +226,11 @@ const sellItems = computed<NavItem[]>(() => {
         {
             title: 'Messaging',
             href: messagingIndex({ current_team: slug }).url,
+            icon: MessageSquareText,
+        },
+        {
+            title: 'WhatsApp inbox',
+            href: messagingInbox({ current_team: slug }).url,
             icon: MessageSquareText,
         },
         // Absent when AI Calling is switched off for the platform or this account.

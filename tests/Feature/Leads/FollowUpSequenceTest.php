@@ -221,3 +221,38 @@ test("another team's sequence cannot be used", function () {
         ])
         ->assertSessionHasErrors('sequence_id');
 });
+
+test('the activity page shows progress, replies and stop reasons for enrolled leads', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $sequence = FollowUpSequence::factory()->withSteps(3)->create(['team_id' => $team->id]);
+    $one = Lead::factory()->create(['team_id' => $team->id]);
+    $two = Lead::factory()->create(['team_id' => $team->id]);
+
+    $sequence->enrollments()->create(['team_id' => $team->id, 'lead_id' => $one->id, 'status' => EnrollmentStatus::Active, 'next_position' => 1, 'next_step_at' => now()->addDays(2)]);
+    $sequence->enrollments()->create([
+        'team_id' => $team->id, 'lead_id' => $two->id, 'status' => EnrollmentStatus::Stopped, 'next_position' => 2,
+        'stopped_reason' => 'Prospect replied to your email.',
+    ]);
+    $this->actingAs($user)->get(route('sequences.activity', $team->slug))
+        ->assertInertia(fn ($page) => $page->component('sequences/Activity')
+            ->where('totals.enrolled', 2)
+            ->where('totals.replied', 1)
+            ->where('totals.emailsSent', 3)
+            ->where('sequences.0.steps.0.sent', 2)
+            ->where('sequences.0.steps.2.sent', 0)
+            ->has('enrollments.data', 2));
+
+    $this->actingAs($user)->get(route('sequences.activity', [$team->slug, 'status' => 'stopped']))
+        ->assertInertia(fn ($page) => $page->has('enrollments.data', 1)->where('enrollments.data.0.sent', 2));
+});
+
+test('the activity page only shows the teams own enrollments', function () {
+    $user = User::factory()->create();
+    $other = User::factory()->create();
+    $sequence = FollowUpSequence::factory()->withSteps(2)->create(['team_id' => $other->currentTeam->id]);
+    $sequence->enrollments()->create(['team_id' => $other->currentTeam->id, 'lead_id' => Lead::factory()->create(['team_id' => $other->currentTeam->id])->id, 'status' => EnrollmentStatus::Active, 'next_position' => 0]);
+
+    $this->actingAs($user)->get(route('sequences.activity', $user->currentTeam->slug))
+        ->assertInertia(fn ($page) => $page->where('totals.enrolled', 0)->has('enrollments.data', 0));
+});

@@ -25,12 +25,13 @@ use Illuminate\Support\Carbon;
  * @property string|null $error
  * @property Carbon|null $send_after
  * @property Carbon|null $sent_at
+ * @property Carbon|null $read_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Lead $lead
  * @property-read Team $team
  */
-#[Fillable(['team_id', 'lead_id', 'user_id', 'channel', 'direction', 'status', 'body', 'phone', 'external_id', 'external_conversation_id', 'template', 'error', 'send_after', 'sent_at'])]
+#[Fillable(['team_id', 'lead_id', 'user_id', 'channel', 'direction', 'status', 'body', 'phone', 'external_id', 'external_conversation_id', 'template', 'error', 'send_after', 'sent_at', 'read_at'])]
 class Message extends Model
 {
     public const OUTBOUND = 'out';
@@ -70,6 +71,7 @@ class Message extends Model
             'template' => 'array',
             'send_after' => 'datetime',
             'sent_at' => 'datetime',
+            'read_at' => 'datetime',
         ];
     }
 }

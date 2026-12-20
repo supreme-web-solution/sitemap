@@ -38,7 +38,7 @@ enum UsageMetric: string
             self::ReviewFetches => 'Review fetches',
             self::Audits => 'Website audits',
             self::Emails => 'Outreach emails',
-            self::Messages => 'SMS and WhatsApp messages',
+            self::Messages => 'WhatsApp messages',
             self::AiEdits => 'AI edits',
             self::Leads => 'Saved leads',
             self::Sites => 'Websites',

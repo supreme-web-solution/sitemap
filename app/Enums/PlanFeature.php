@@ -17,7 +17,7 @@ enum PlanFeature: string
         return match ($this) {
             self::WhiteLabel => 'White-label (remove platform branding)',
             self::ClientPortal => 'Client portal',
-            self::Messaging => 'SMS and WhatsApp',
+            self::Messaging => 'WhatsApp',
             self::AiEditing => 'AI editing and concepts',
         };
     }

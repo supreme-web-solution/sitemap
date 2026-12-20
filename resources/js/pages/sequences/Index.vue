@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Head, usePage } from '@inertiajs/vue3';
-import { Mail, Plus, Sparkles } from '@lucide/vue';
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import { Activity, Mail, Plus, Sparkles } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import PaginationBar from '@/components/PaginationBar.vue';
 import Heading from '@/components/Heading.vue';
@@ -10,7 +10,7 @@ import SequenceForm from '@/components/outreach/SequenceForm.vue';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { provideSequenceMergeTarget } from '@/composables/useSequenceMergeFields';
-import { index as sequencesIndex } from '@/routes/sequences';
+import { activity as sequencesActivity, index as sequencesIndex } from '@/routes/sequences';
 import type { MergeField, Paginated, Team } from '@/types';
 import type { SequenceAiDraft } from '@/types/outreach';
 
@@ -74,6 +74,9 @@ const onAiGenerated = (draft: SequenceAiDraft) => {
                 description="Timed emails after you enroll a lead on their profile — e.g. day 1, 3, 6, and 10. Stops when they reply or the deal closes."
             />
             <div class="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" as-child>
+                    <Link :href="sequencesActivity.url(teamSlug)"><Activity /> Activity</Link>
+                </Button>
                 <Button
                     variant="outline"
                     size="sm"

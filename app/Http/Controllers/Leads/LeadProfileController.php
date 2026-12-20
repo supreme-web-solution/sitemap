@@ -181,7 +181,7 @@ class LeadProfileController extends Controller
     }
 
     /**
-     * The SMS and WhatsApp state shown on the lead's messages card.
+     * The WhatsApp state shown on the lead's messages card.
      *
      * @return array<string, mixed>
      */

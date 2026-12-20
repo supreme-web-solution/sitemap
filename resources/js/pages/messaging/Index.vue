@@ -98,7 +98,7 @@ const disconnect = () => {
             <MessageSquareText class="size-5 shrink-0 text-primary" />
             <div class="grid gap-2">
                 <p class="font-medium">
-                    WhatsApp connected<span v-if="account.number"> as +{{ account.number }}</span>
+                    WhatsApp connected<span v-if="account.number"> as +{{ account.number.replace(/^\+/, "") }}</span>
                 </p>
                 <Badge variant="secondary" class="w-fit">WhatsApp</Badge>
                 <p class="text-muted-foreground">
