@@ -78,9 +78,16 @@ class MessagingAccountController extends Controller
         Log::info('[WhatsApp] returned from QR page', ['team_id' => $currentTeam->id, 'query' => $request->query()]);
 
         $accountId = trim((string) ($request->query('account_id') ?? $request->query('accountId') ?? $request->query('id') ?? ''));
-        Cache::forget($this->pendingKey($currentTeam));
+        $started = Cache::pull($this->pendingKey($currentTeam)) !== null;
 
-        if ($request->query('error_type') !== null || $request->query('error') !== null) {
+        // This WhatsApp is already linked in Unipile (for example from another app on the same key):
+        // Unipile hands back the existing account id, so use it instead of failing.
+        if ($started && $request->query('error_type') === 'api/already_exists' && str_starts_with((string) $request->query('error_detail'), 'acc_')) {
+            $accountId = (string) $request->query('error_detail');
+            Log::info('[WhatsApp] reusing the account that already exists in Unipile', ['team_id' => $currentTeam->id, 'account_id' => $accountId]);
+        }
+
+        if ($accountId === '' && ($request->query('error_type') !== null || $request->query('error') !== null)) {
             Log::warning('[WhatsApp] QR sign-in failed', ['team_id' => $currentTeam->id, 'query' => $request->query()]);
             Inertia::flash('toast', ['type' => 'error', 'message' => __('WhatsApp was not connected. Please try again.')]);
 

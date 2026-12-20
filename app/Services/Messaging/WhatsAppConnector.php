@@ -30,6 +30,12 @@ class WhatsAppConnector
 
         Log::info('[WhatsApp] linking account', ['team_id' => $team->id, 'account_id' => $accountId, 'via' => $via, 'details_keys' => array_keys($details)]);
 
+        $kind = strtolower((string) ($details['provider'] ?? $details['type'] ?? ''));
+
+        if ($kind !== '' && $kind !== 'whatsapp') {
+            throw new MessagingException(__('That account is not a WhatsApp account.'));
+        }
+
         $existing = $team->messagingAccount;
 
         if ($existing?->unipile_account_id !== null && $existing->unipile_account_id !== $accountId) {

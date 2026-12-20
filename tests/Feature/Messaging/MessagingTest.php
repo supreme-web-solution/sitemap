@@ -414,3 +414,27 @@ test('the account.add webhook links a new whatsapp even when the return link car
     expect($team->refresh()->messagingAccount->whatsappConnected())->toBeTrue()
         ->and($team->messagingAccount->whatsapp_number)->toBe('15557776666');
 });
+
+test('a whatsapp that already exists in unipile is reused instead of failing', function () {
+    config(['services.unipile.api_key' => 'key']);
+    Http::fake([
+        'api.unipile.com/*/auth/link' => Http::response(['link' => 'https://hosted.unipile.test/qr']),
+        'api.unipile.com/*/accounts/acc_old' => Http::response(['id' => 'acc_old', 'provider' => 'whatsapp', 'name' => '15551112222@s.whatsapp.net']),
+    ]);
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+
+    $this->actingAs($user)->post(route('messaging.whatsapp.connect', $team->slug));
+    $this->actingAs($user)->get(route('messaging.whatsapp.callback', $team->slug).'?error_type=api/already_exists&error_detail=acc_old')->assertRedirect();
+
+    expect($team->refresh()->messagingAccount->unipile_account_id)->toBe('acc_old');
+});
+
+test('an already-exists return is refused when nobody started a connection', function () {
+    config(['services.unipile.api_key' => 'key']);
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->get(route('messaging.whatsapp.callback', $user->currentTeam->slug).'?error_type=api/already_exists&error_detail=acc_old')->assertRedirect();
+
+    expect($user->currentTeam->refresh()->messagingAccount)->toBeNull();
+});
